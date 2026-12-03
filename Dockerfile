@@ -16,7 +16,7 @@ COPY web web
 RUN npm run build:client --workspace web
 
 # Pure Go, so the binaries need no C library in the image.
-FROM golang:1.27.3-alpine@sha256:fa3d596898d9f126af7c01d14ee7597bab3f39cccf392ef36b69fe77cd681f18 AS go
+FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS go
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -26,7 +26,7 @@ COPY migrations migrations
 RUN CGO_ENABLED=0 go build -trimpath -o /out/ ./cmd/voice ./cmd/migrate ./cmd/publish
 
 # voice, and the setup before it: psql seeds the database as scripts/lib/seed.sh does.
-FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS voice
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS voice
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates postgresql-client \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
