@@ -4,7 +4,8 @@
 Checks docs/reference/architecture.md in depth (labels, decision boxes, the decision index, use case
 coverage, quality targets) and docs/reference/contributing.md (engineering decisions and their fields),
 each with its pair for people (ARCHITECTURE.md, CONTRIBUTING.md), every relative link in the tracked
-docs, the labels those docs cite, and plain ASCII.
+docs, the labels those docs cite, plain ASCII, and that no tracked Markdown file keeps a merge
+conflict's markers.
 
 Run it from any folder: python3 scripts/lib/check_docs.py
 Exits with status 1 and lists every problem found.
@@ -13,6 +14,7 @@ Labels are never renumbered: each keeps the number it was created with.
 """
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -260,8 +262,13 @@ def main():
         for number, line in enumerate(path.read_text(encoding="utf-8").split("\n"), 1):
             if re.search(r"[^\x00-\x7F]", line):
                 problem(path, number, "non-ASCII character")
-            # A merge conflict resolved without removing its markers: code would fail to build,
-            # a doc doesn't.
+
+    # A merge conflict resolved without removing its markers: code would fail to build, Markdown
+    # doesn't, and an agent file's persona would reach the model as written. "=======" alone is
+    # also a heading's underline, so only the two outer markers count.
+    tracked = subprocess.run(["git", "ls-files", "*.md"], capture_output=True, text=True, check=True)
+    for path in map(Path, tracked.stdout.split()):
+        for number, line in enumerate(path.read_text(encoding="utf-8").split("\n"), 1):
             if line.startswith(("<<<<<<< ", ">>>>>>> ")):
                 problem(path, number, "a merge conflict's marker")
 
