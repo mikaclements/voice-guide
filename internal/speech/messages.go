@@ -11,7 +11,7 @@ import (
 
 // turnIn is what the browser sends on its data channel: a turn; or, as screen,
 // what the product's screen shows now, sent on its own, numbered n; or warm,
-// asking for the session to be readied for the user's words.
+// sent once the data channel opens, which voice answers with ready.
 type turnIn struct {
 	Type        string    `json:"type"`
 	RequestID   uuid.UUID `json:"request_id"`
