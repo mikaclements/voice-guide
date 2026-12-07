@@ -447,6 +447,23 @@ Everything runs on defaults, some measured and some round guesses. Change any of
 | `VOICE_TURN_TIMEOUT` | 20 s | The longest a reply may take |
 | `VOICE_SESSION_IDLE` | 5 min | How long a session sits with no turn, speech or screen change before it ends |
 
+These settings take effect only with `scripts/run.sh`, which passes `.env` on to voice and the model service. `scripts/up.sh` passes none of them: it gives the model service only `MODEL_PROVIDER` and `ANTHROPIC_API_KEY`, and fixes its address and port.
+
+| Setting | Default | What it changes |
+|---|---|---|
+| `VOICE_USER_CONTEXT_MAX_CHARS` | 20,000 | The most characters of what voice-guide learned about a user (past session summaries) loaded into a session, about 5,000 tokens; whole items only, the newest first |
+| `MODEL_HOST` | `127.0.0.1` | The address the model service listens on; an IP address, this machine only unless set |
+| `MODEL_PORT` | 8091 | The port the model service listens on, 1 to 65,535 |
+| `MODEL_REPLY_TIMEOUT_MS` | 15,000 | The longest one reply may run, 1,000 to 600,000 |
+| `MODEL_BACKGROUND_REPLY_TIMEOUT_MS` | 120,000 | The longest an ask outside any session, such as a session's summary, may run, 1,000 to 600,000 |
+| `MODEL_MAX_CONCURRENT_REPLIES` | 4 | Replies in progress at once, 2 to 64; more are refused. Asks outside any session take at most one of them, so live turns keep the rest |
+| `MODEL_MAX_BODY_BYTES` | 4,194,304 | The largest request body in bytes, 1,024 to 16,777,216; a larger one is refused as too large |
+| `MODEL_MAX_TOKENS` | 1,024 | With `MODEL_PROVIDER=claude-api`, the longest reply in tokens, 1 to 8,192 |
+| `MODEL_MAX_SESSION_PROCESSES` | 4 | With `MODEL_PROVIDER=claude-subscription`, the session processes kept between turns, 0 to 64; 0 keeps none |
+| `MODEL_SESSION_PROCESS_IDLE_MS` | 300,000 | With `MODEL_PROVIDER=claude-subscription`, how long an unused session process is kept, 1,000 to 3,600,000 |
+| `MODEL_FAKE_FIRST_TEXT_MS` | 800 | With `MODEL_PROVIDER=fake`, the wait before a reply's first text, 0 to 60,000 |
+| `MODEL_FAKE_CHARS_PER_SECOND` | 200 | With `MODEL_PROVIDER=fake`, how fast a reply's text arrives, 1 to 100,000 |
+
 The agent itself is tuned in its file, `agents/mock-interviewer.md`. A settings block comes first:
 - `id`, `name` and `description`: which agent it is; a product's server names it by `id` when it starts a session;
 - `opens`: who speaks first, `agent` or `user`;
