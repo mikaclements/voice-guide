@@ -51,7 +51,7 @@ for file in "$@"; do
   case "$file" in
     -*) usage ;;
     *.go) go_files+=("$(cd "$(dirname "$file")" && pwd)/$(basename "$file")") ;;
-    *.ts | *.tsx | *.json) biome_files+=("$(cd "$(dirname "$file")" && pwd)/$(basename "$file")") ;;
+    *.ts | *.tsx | *.mts | *.json) biome_files+=("$(cd "$(dirname "$file")" && pwd)/$(basename "$file")") ;;
     *.py) python_files+=("$(cd "$(dirname "$file")" && pwd)/$(basename "$file")") ;;
   esac
 done
