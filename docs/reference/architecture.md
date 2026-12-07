@@ -14,7 +14,7 @@ Who depends on it:
 - Products add voice-guide to their own pages, with their own agents ([W3 put an agent on a product](#w3)): a product's server starts each session with its key, the user's browser talks, and the product's server hears each session once it has ended ([D40](#d40)); voice-guide's own web page is the first.
 - Users talk to an agent in a desktop browser, by voice or by typing, and expect it to answer quickly and to remember them across sessions.
 - Members of a workspace create and change the workspace's agents ([W1 create or change an agent](#w1)): a product publishes an agent file through the API with a key that may ([D17](#d17)); a builder for members is excluded for now.
-- The team running voice-guide watches where each turn's time goes and runs load tests ([O1 timing and load tests](#o1)).
+- The team running voice-guide watches where each turn's time goes ([O1 per-stage timing](#o1)).
 
 In short:
 - Products reach voice-guide only through its API, and its own web page uses that same API ([D29 an API for outside products](#d29)).
@@ -83,7 +83,7 @@ The use cases are the functional requirements. Each one's full text is in its fe
 | [Turns](#turns) | [U2](#u2) Take a turn: speak, and the agent answers out loud | User | Included |
 | [Turns](#turns) | [U3](#u3) Interrupt the agent mid-sentence | User | Included |
 | [Sessions](#sessions) | [U4](#u4) End a session; what was learned is saved in the background | User, background job | Included |
-| [Sessions](#sessions) | [U5](#u5) Resume an earlier session | User | Included |
+| [Sessions](#sessions) | [U5](#u5) Resume an earlier session | User | Excluded for now |
 | [History](#history) | [U6](#u6) Review past sessions | Product's server | Included |
 | [User context](#user-context) | [U7](#u7) See, correct and delete what voice-guide knows about me | User | Included |
 | [User context](#user-context) | [U8](#u8) Switch to another agent and have it know me | User | Included |
@@ -91,8 +91,8 @@ The use cases are the functional requirements. Each one's full text is in its fe
 | [Agents](#agents) | [W3](#w3) Put an agent on a product | Member, through the product's server | Included |
 | [Agents](#agents) | [W4](#w4) Read or publish an agent through the API | Member, through a product key | Included |
 | [User context](#user-context) | [W2](#w2) Grant another workspace access to my context | User | Excluded for now |
-| [Timing and load](#timing) | [O1](#o1) See per-stage timing for any turn; run a load test | The team running voice-guide | Included |
-| [Turns](#turns) | [F1](#f1) A provider (model or speech) is slow, down or rate-limited | Model or speech provider | Included, as failure modes of [U1](#u1) to [U5](#u5) |
+| [Timing and load](#timing) | [O1](#o1) See per-stage timing for any turn; run a load test | The team running voice-guide | Per-stage timing: included; load tests: excluded for now |
+| [Turns](#turns) | [F1](#f1) A provider (model or speech) is slow, down or rate-limited | Model or speech provider | Included, as failure modes of [U1](#u1) to [U4](#u4) |
 
 <a id="excluded"></a>
 ### 3.2 Excluded for now
@@ -108,6 +108,8 @@ Capabilities:
 - Logins and accounts; until then one placeholder user ([section 6](#platform-security)).
 - A builder for workspaces' members to create agents ([W1](#w1)).
 - Sharing context with another workspace ([W2](#w2)).
+- Resuming an earlier session ([U5](#u5)); until then, a new start with the same agent ends the user's live session and carries its turns ([D42](#d42)).
+- Load tests that simulate many users ([O1](#o1)); when they come, they run against fakes ([D28](#d28)), and what they show may change how data is stored.
 
 For production, before anyone outside its maintainers uses voice-guide:
 - Model access through the provider's API, billed per token, as the default in place of a development subscription ([D25](#d25)).
@@ -879,7 +881,7 @@ A turn is one exchange: the user speaks (or types), and the agent answers out lo
 
 - <a id="u2"></a>U2. Take a turn: speak, and the agent answers out loud. Caller: a user.
 - <a id="u3"></a>U3. Interrupt the agent mid-sentence. Caller: a user.
-- <a id="f1"></a>F1. A provider (model or speech) is slow, down or rate-limited. Handled as failure modes of [U1](#u1) to [U5](#u5).
+- <a id="f1"></a>F1. A provider (model or speech) is slow, down or rate-limited. Handled as failure modes of [U1](#u1) to [U4](#u4).
 
 <a id="turns-assumptions"></a>
 ### Assumptions
@@ -1282,12 +1284,12 @@ Every query filters by workspace and, for a list, by the user the workspace's ow
 <a id="timing-overview"></a>
 ### Overview
 
-The team running voice-guide sees where each turn's time went, and runs load tests that simulate many users without spending on providers.
+The team running voice-guide sees where each turn's time went. Load tests that simulate many users without spending on providers are excluded for now.
 
 <a id="timing-requirements"></a>
 ### Requirements
 
-- <a id="o1"></a>O1. See per-stage timing for any turn; run a load test. Caller: the team running voice-guide. Timing is recorded from the first build ([D13](#d13)); the view and the load tests come later.
+- <a id="o1"></a>O1. See per-stage timing for any turn; run a load test. Caller: the team running voice-guide. Timing is recorded from the first build, one row per stage in `turn_stages` ([D13](#d13)); load tests are excluded for now ([section 3.2](#excluded)).
 
 <a id="timing-how"></a>
 ### How it works
