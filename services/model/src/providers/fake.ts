@@ -1,7 +1,7 @@
 import { setTimeout as wait } from "node:timers/promises";
 import type { Provider, ReplyRequest } from "../api.ts";
 
-export interface FakeSettings {
+interface FakeSettings {
   reply: string;
   firstTextMs: number;
   charsPerSecond: number;

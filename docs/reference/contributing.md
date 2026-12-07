@@ -103,7 +103,7 @@ Rules for every kind:
 - The standard library's `testing` package; a test helper library is a new dependency like any other ([section 11](#dependencies)). Python is tested with pytest and TypeScript with Node's own runner.
 - Never change a test just to make code pass. A justified test change is called out in the pull request.
 - Anything that lives in the database (tables, constraints, triggers, store adapters) is tested against a real PostgreSQL: each test gets its own freshly migrated database from `internal/pgtest` ([E13](#e13)). `scripts/check.sh` starts the compose database and runs these tests with everything else; a plain `go test` skips them, and CI never does.
-- A speech adapter is tested against a recording of its vendor's real output, kept in the adapter's `testdata/` and served by a test server, so its tests need no network and no vendor. A live test against the real vendor skips unless `TEST_<VENDOR>_URL` names one; a `scripts/check-<stage>.sh` starts the vendor in compose and runs it by hand, never in CI, since vendor images are large and their speed depends on the machine.
+- A speech adapter is tested against a recording of its vendor's real output, kept in the adapter's `testdata/` and served by a test server, so its tests need no network and no vendor. A live test against the real vendor skips unless `TEST_<VENDOR>_URL` names one; a `.claude/skills/measure/check-<stage>.sh` starts the vendor in compose and runs it by hand, never in CI, since vendor images are large and their speed depends on the machine.
 
 <a id="logging"></a>
 ## 9. Logging and timing
@@ -193,7 +193,7 @@ The choices behind the rules above, in a shorter form than the design's decision
 
 <a id="e5"></a>
 #### E5. Adapter folders
-- Decision: inside a module, adapters live in subfolders named by role, then implementation: `http/`, `transport/webrtc/`, `stt/moonshine/`, `tts/kokoro/`, `store/postgres/`. A fake is an adapter like any other, in its own folder (`stt/fake/`), so tests and load tests use the same one.
+- Decision: inside a module, adapters live in subfolders named by role, then implementation: `http/`, `transport/webrtc/`, `stt/realtime/`, `tts/kokoro/`, `store/postgres/`. A fake is an adapter like any other, in its own folder (`stt/fake/`), so tests and load tests use the same one.
 - Needed by: [section 5](#modules); [D31](architecture.md#d31).
 - Why: a reader finds every implementation of a port in one place, and a swap adds a folder beside the others.
 - Rejected: one `adapters/` folder for everything; fakes only inside test files, where load tests can't reach them.

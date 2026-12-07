@@ -64,7 +64,10 @@ function probe() {
     true,
   );
   const Original = window.RTCPeerConnection;
-  const Wrapped = function (this: unknown, ...args: ConstructorParameters<typeof RTCPeerConnection>) {
+  const Wrapped = function (
+    this: unknown,
+    ...args: ConstructorParameters<typeof RTCPeerConnection>
+  ) {
     const pc = new Original(...args);
     pc.addEventListener("track", (e) => {
       const context = new AudioContext();
@@ -128,17 +131,20 @@ try {
   const finished = async (replies: number) => {
     const deadline = Date.now() + replyDeadlineMs;
     for (;;) {
-      if (Date.now() > deadline) throw new Error(`reply ${replies - 1} didn't finish sounding in time`);
+      if (Date.now() > deadline)
+        throw new Error(`reply ${replies - 1} didn't finish sounding in time`);
       if (await page.locator(".error").count())
-        throw new Error(`the page shows: ${await page.locator(".error").innerText()}`);
+        throw new Error(`the page shows: ${await page.locator(".error").textContent()}`);
       const shown = (await page.locator(".turn .meta").allTextContents()).join(" ");
-      if (/the reply was lost|the audio stopped/.test(shown)) throw new Error(`the page shows: ${shown}`);
+      if (/the reply was lost|the audio stopped/.test(shown))
+        throw new Error(`the page shows: ${shown}`);
       const p = await read();
       const press = p.presses.at(-1) ?? 0;
       const last = p.loud.at(-1);
       const sounded = p.loud.some(([t, loud]) => loud && t > press);
       const metas = await page.locator(".turn .meta").count();
-      if (sounded && last && !last[1] && Date.now() - last[0] > doneQuietMs && metas >= replies) return;
+      if (sounded && last && !last[1] && Date.now() - last[0] > doneQuietMs && metas >= replies)
+        return;
       await page.waitForTimeout(100);
     }
   };

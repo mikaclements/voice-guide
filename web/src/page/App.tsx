@@ -1,7 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { at, type Session } from "../client/api.ts";
 import { JoinedSession, type ReplyMeta, type Shown } from "../client/joined.ts";
-import { AgentsPanel } from "./AgentsPanel.tsx";
+import { AgentsTab } from "./AgentsTab.tsx";
 import { StayAwake } from "./awake.ts";
 import { useFollow } from "./follow.ts";
 import { type Agent, listAgents, type StartOptions, startSession } from "./product.ts";
@@ -11,7 +11,7 @@ import { Starter } from "./starting.ts";
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const seconds = (ms: number) => `${(ms / 1000).toFixed(2)}s`;
 
-export type Tab = "test" | "agents";
+type Tab = "test" | "agents";
 
 // The tab a URL's hash names, Test unless it names Agents, so a reload stays on its tab.
 export const tabFrom = (hash: string): Tab => (hash === "#agents" ? "agents" : "test");
@@ -158,7 +158,7 @@ export function App() {
         </SessionsPanel>
       </div>
       <div hidden={tab !== "agents"} className="agents">
-        <AgentsPanel onPublished={loadAgents} />
+        <AgentsTab onPublished={loadAgents} />
       </div>
     </main>
   );
@@ -182,7 +182,7 @@ function beneath(m: ReplyMeta): string {
 }
 
 // What the page draws, and the presses it hands on.
-export type SessionViewProps = {
+type SessionViewProps = {
   agents: Agent[];
   session?: Session;
   shown?: Shown;

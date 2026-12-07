@@ -16,7 +16,7 @@ import {
 
 // What the provider needs of the SDK: a reply streamed event by event, then the whole message, for
 // why it stopped and its usage.
-export interface ReplyStream extends AsyncIterable<Anthropic.MessageStreamEvent> {
+interface ReplyStream extends AsyncIterable<Anthropic.MessageStreamEvent> {
   finalMessage(): Promise<Anthropic.Message>;
 }
 export type StreamFn = (
@@ -40,7 +40,7 @@ const conversationStart = "(The conversation starts.)";
 
 const cached = { type: "ephemeral" } as const;
 
-export interface ClaudeApiSettings {
+interface ClaudeApiSettings {
   apiKey: string;
   maxTokens?: number;
   timeoutMs?: number;

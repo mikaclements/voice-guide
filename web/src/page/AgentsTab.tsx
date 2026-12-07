@@ -36,7 +36,7 @@ type Published = { version: number; published_at: string } | null;
 // holds them, which Publish writes to the agent's file and publishes. A shipped agent shows
 // read-only, to clone into a test agent, so the page never edits a tracked file. onPublished is told
 // after each publish, since a first one adds an agent a session can start with.
-export function AgentsPanel({ onPublished }: { onPublished?: () => void }) {
+export function AgentsTab({ onPublished }: { onPublished?: () => void }) {
   const [list, setList] = useState<AgentFiles>();
   const [voices, setVoices] = useState<string[]>([]);
   const [picked, setPicked] = useState("");

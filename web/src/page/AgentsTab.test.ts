@@ -4,13 +4,13 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { runnerImport } from "vite";
-import type { AgentsViewProps } from "./AgentsPanel.tsx";
+import type { AgentsViewProps } from "./AgentsTab.tsx";
 import { formFrom } from "./agentForm.ts";
 import type { AgentFile } from "./agents.ts";
 
-// Node runs TypeScript but not JSX, so the panel is loaded through Vite, as its dev server does.
-const { module: panel } = await runnerImport<typeof import("./AgentsPanel.tsx")>(
-  resolve(import.meta.dirname, "AgentsPanel.tsx"),
+// Node runs TypeScript but not JSX, so the tab is loaded through Vite, as its dev server does.
+const { module: tab } = await runnerImport<typeof import("./AgentsTab.tsx")>(
+  resolve(import.meta.dirname, "AgentsTab.tsx"),
   { configFile: false, logLevel: "silent" },
 );
 
@@ -41,10 +41,10 @@ const form = formFrom({
 const list = { files: [file("coach.md", "local", 3), file("lamp.md", "shipped", 1)] };
 const published = { version: 3, published_at: "2026-01-02T03:04:05.123Z" };
 
-// The panel drawn with these, and nothing loaded, picked or pressed otherwise.
+// The tab drawn with these, and nothing loaded, picked or pressed otherwise.
 const drawn = (props: Partial<AgentsViewProps>) =>
   renderToStaticMarkup(
-    createElement(panel.AgentsView, {
+    createElement(tab.AgentsView, {
       voices: [],
       picked: "",
       dirty: false,
@@ -165,7 +165,7 @@ test("a shipped agent says it is read-only atop a form whose every field is disa
 });
 
 test("a new agent says its first publish writes its file; a file never published offers to publish it as it is, having nothing to fill the form", () => {
-  const made = drawn({ list, picked: panel.newAgent, form, published: null });
+  const made = drawn({ list, picked: tab.newAgent, form, published: null });
   assert.match(
     made,
     /Not published yet: Publish writes its file in seed\/local\/agents\/ and version 1/,
