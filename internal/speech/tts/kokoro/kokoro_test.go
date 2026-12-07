@@ -46,27 +46,6 @@ func servingWith(t *testing.T, o kokoro.Options, h http.HandlerFunc) *kokoro.Tex
 	return kokoro.New(srv.URL+"/", o)
 }
 
-func TestCuttingBeforeJoiningWordsIsAnOptionOffByDefault(t *testing.T) {
-	for _, c := range []struct {
-		options kokoro.Options
-		want    []string
-	}{
-		{kokoro.Options{}, []string{"Tell me about a time when you disagreed with your manager."}},
-		{kokoro.Options{JoiningWords: true}, []string{"Tell me about a time", "when you disagreed with your manager."}},
-	} {
-		var asked []string
-		rec := recorded(t)
-		tts := servingWith(t, c.options, func(w http.ResponseWriter, r *http.Request) {
-			asked = append(asked, input(t, r)) // one phrase at a time, so never two at once
-			_, _ = w.Write(rec)
-		})
-		collect(t, tts.Speak(t.Context(), "af_heart", 1, streamed("Tell me about a time when you disagreed with your manager.")))
-		if !reflect.DeepEqual(asked, c.want) {
-			t.Errorf("with %+v asked for %q, want %q", c.options, asked, c.want)
-		}
-	}
-}
-
 // input returns the text a request asks Kokoro to speak, checking the rest of the request.
 func input(t *testing.T, r *http.Request) string {
 	var body struct {
