@@ -54,10 +54,6 @@ CITING = [
 KINDS = "NFR|U|W|O|F|A|D|E"
 USE_CASES = "U|W|O|F"
 
-# Facts with a single home. Each pattern may only appear inside the block that starts at the
-# named anchor (the block runs until the next anchor). Empty until a fact needs one home.
-CANONICAL = {}
-
 problems = []
 
 
@@ -123,17 +119,6 @@ def check_mentions_linked(path, text):
         stripped = re.sub(r'<a id="[^"]+"></a>(' + KINDS + r")\d+", "", line)
         for match in re.finditer(r"(?<![\[#\w/-])((?:" + KINDS + r")\d+)\b(?!\])", stripped):
             problem(path, number, f"{match.group()} mentioned without a link")
-
-
-def check_canonical(path, text):
-    block = ""
-    for number, line in lines_outside_code(text):
-        found = re.findall(r'<a id="([^"]+)"></a>', line)
-        if found and line.startswith("<a id="):
-            block = found[-1]
-        for pattern, homes in CANONICAL.items():
-            if re.search(pattern, line) and block not in homes:
-                problem(path, number, f'"{pattern}" outside its home ({", ".join(sorted(homes))})')
 
 
 def decisions_in_reading_order(text):
@@ -265,7 +250,6 @@ def main():
     check_mentions_linked(DESIGN, design)
     check_mentions_linked(STANDARDS, standards)
     check_engineering_fields(standards)
-    check_canonical(DESIGN, design)
     check_decision_index(design)
     check_decision_fields(design)
     check_coverage(design)
