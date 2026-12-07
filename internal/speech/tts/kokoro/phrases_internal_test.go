@@ -15,7 +15,7 @@ type cutCase struct {
 
 func TestARepliesTextIsCutIntoPhrasesAtNaturalBreaks(t *testing.T) {
 	checkCuts(t, []cutCase{
-		{"by default the first phrase ends only at punctuation",
+		{"the first phrase ends only at punctuation",
 			[]string{"Tell me about a time when you disagreed with your manager."},
 			[]string{"Tell me about a time when you disagreed with your manager."}},
 		{"a phrase ends at a sentence end",

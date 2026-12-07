@@ -19,9 +19,10 @@ var titles = map[string]bool{"mr": true, "mrs": true, "ms": true, "dr": true, "p
 
 // phrases cuts a reply's text into phrases as it streams. Until minWords words have been cut, an
 // early phrase ends at the first sentence end, however short, as long as it holds a letter, or at
-// the first other natural break (a comma, semicolon, colon or dash) once it holds minWords words, so speech starts soon, and the phrase after
-// a short first sentence is ready before that sentence has played; later phrases are whole
-// sentences, which Kokoro makes while the phrase before plays. No phrase is cut inside a clause.
+// the first other natural break (a comma, semicolon, colon or dash) once it holds minWords words,
+// so speech starts soon, and the phrase after a short first sentence is ready before that sentence
+// has played; later phrases are whole sentences, which Kokoro makes while the phrase before plays.
+// No phrase is cut inside a clause.
 type phrases struct {
 	pending string // the reply's text not yet in a phrase
 	before  int    // the bytes of the reply before pending
