@@ -42,10 +42,6 @@ type Options struct {
 	// FirstAudio is how long a phrase may take to start arriving before it fails, and then
 	// to finish arriving; DefaultFirstAudio when zero or less.
 	FirstAudio time.Duration
-	// JoiningWords also ends an early phrase before "when", "because" or "if". Off by default:
-	// grammar comes first, and the speed it buys (first audio 0.76s cut at "when", against about
-	// 1.5s for a 15-word sentence whole) is to be measured on real replies before it is used.
-	JoiningWords bool
 }
 
 // TextToSpeech asks Kokoro-FastAPI for speech.
@@ -147,7 +143,7 @@ func (k *TextToSpeech) Speak(ctx context.Context, voice string, speed float64, t
 		phrases := make(chan speech.Phrase, phrasesAhead)
 		wg.Go(func() {
 			defer close(phrases)
-			cut(ctx, text, phrases, k.o.JoiningWords)
+			cut(ctx, text, phrases)
 		})
 		// Each phrase's speech streams on its own channel.
 		queue := make(chan chan speech.Packet)
@@ -194,8 +190,8 @@ func (k *TextToSpeech) Speak(ctx context.Context, voice string, speed float64, t
 }
 
 // cut reads the reply's text until it is closed and sends each phrase once it is complete.
-func cut(ctx context.Context, text <-chan string, out chan<- speech.Phrase, joiningWords bool) {
-	p := phrases{joiningWords: joiningWords}
+func cut(ctx context.Context, text <-chan string, out chan<- speech.Phrase) {
+	var p phrases
 	for {
 		var done []cutPhrase
 		select {

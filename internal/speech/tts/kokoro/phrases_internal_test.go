@@ -14,8 +14,8 @@ type cutCase struct {
 }
 
 func TestARepliesTextIsCutIntoPhrasesAtNaturalBreaks(t *testing.T) {
-	checkCuts(t, false, []cutCase{
-		{"by default the first phrase ends only at punctuation",
+	checkCuts(t, []cutCase{
+		{"the first phrase ends only at punctuation",
 			[]string{"Tell me about a time when you disagreed with your manager."},
 			[]string{"Tell me about a time when you disagreed with your manager."}},
 		{"a phrase ends at a sentence end",
@@ -96,35 +96,12 @@ func TestARepliesTextIsCutIntoPhrasesAtNaturalBreaks(t *testing.T) {
 	})
 }
 
-func TestWithJoiningWordsOnTheFirstPhraseAlsoEndsBeforeOne(t *testing.T) {
-	checkCuts(t, true, []cutCase{
-		{"the first phrase ends before a joining word",
-			[]string{"Tell me about a time when you disagreed with your manager."},
-			[]string{"Tell me about a time", "when you disagreed with your manager."}},
-		{"a joining word counts only once it is whole",
-			[]string{"Tell me about it when", "ever you like."},
-			[]string{"Tell me about it whenever you like."}},
-		{"a break the reply ends on still cuts",
-			[]string{"Tell me about the time when"},
-			[]string{"Tell me about the time", "when"}},
-		{"words that are often not joining words don't cut",
-			[]string{"Can you walk me through that decision? What did you learn after that? Tell me about your team and your manager."},
-			[]string{"Can you walk me through that decision?", "What did you learn after that?", "Tell me about your team and your manager."}},
-		{"after a short first sentence the next phrase also ends before a joining word",
-			[]string{"Okay. Tell me about a time when you disagreed."},
-			[]string{"Okay.", "Tell me about a time", "when you disagreed."}},
-		{"a joining word bound to the word before doesn't cut",
-			[]string{"I would keep going even if it failed."},
-			[]string{"I would keep going even if it failed."}},
-	})
-}
-
-func checkCuts(t *testing.T, joiningWords bool, cases []cutCase) {
+func checkCuts(t *testing.T, cases []cutCase) {
 	t.Helper()
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			var got []string
-			for _, p := range cutAll(joiningWords, c.pieces...) {
+			for _, p := range cutAll(c.pieces...) {
 				got = append(got, p.text)
 			}
 			if !reflect.DeepEqual(got, c.want) {
@@ -134,10 +111,9 @@ func checkCuts(t *testing.T, joiningWords bool, cases []cutCase) {
 	}
 }
 
-// cutAll cuts a whole reply streamed as pieces, cutting before joining words when joiningWords
-// is set.
-func cutAll(joiningWords bool, pieces ...string) []cutPhrase {
-	p := phrases{joiningWords: joiningWords}
+// cutAll cuts a whole reply streamed as pieces.
+func cutAll(pieces ...string) []cutPhrase {
+	var p phrases
 	var all []cutPhrase
 	for _, piece := range pieces {
 		all = append(all, p.add(piece)...)
@@ -147,7 +123,7 @@ func cutAll(joiningWords bool, pieces ...string) []cutPhrase {
 
 func TestEachPhraseMarksWhereItEndsInTheReply(t *testing.T) {
 	reply := " Thanks for sharing that, now tell me more. Okay. Go on.\n"
-	got := cutAll(false, reply[:20], reply[20:])
+	got := cutAll(reply[:20], reply[20:])
 	want := []cutPhrase{{"Thanks for sharing that,", 25}, {"now tell me more.", 43}, {"Okay. Go on.", 56}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("phrases %+v, want %+v", got, want)
@@ -161,7 +137,7 @@ func TestEachPhraseMarksWhereItEndsInTheReply(t *testing.T) {
 
 func TestTheLastPhraseWithoutPunctuationEndsAtItsLastWord(t *testing.T) {
 	reply := "Walk me through your work. Then tell me \n"
-	got := cutAll(false, reply[:30], reply[30:])
+	got := cutAll(reply[:30], reply[30:])
 	want := []cutPhrase{{"Walk me through your work.", 26}, {"Then tell me", 39}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("phrases %+v, want %+v: the last ends after its last word, not the spaces after it", got, want)

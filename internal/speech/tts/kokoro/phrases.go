@@ -14,31 +14,19 @@ import (
 // the exception: a speaker pauses after it anyway, and it plays while the model writes on.
 const minWords = 4
 
-// joining words open a clause, so an early phrase may end before one without cutting a clause.
-// Only words that almost always do: "that", "after" or "before" are as often a determiner or a
-// preposition ("walk me through that decision", "after that"), and "and", "but" or "so" join
-// words as often as clauses ("your team and your manager"); after a comma the comma cuts anyway.
-var joining = map[string]bool{"when": true, "because": true, "if": true}
-
-// binding words make one unit with a joining word after them ("even if", "as if", "only when"),
-// so an early phrase doesn't end between the two.
-var binding = map[string]bool{"even": true, "as": true, "only": true}
-
 // titles stand before a name, so their period ends no sentence ("Dr. Lee").
 var titles = map[string]bool{"mr": true, "mrs": true, "ms": true, "dr": true, "prof": true, "st": true}
 
 // phrases cuts a reply's text into phrases as it streams. Until minWords words have been cut, an
 // early phrase ends at the first sentence end, however short, as long as it holds a letter, or at
-// the first other natural break (a comma, semicolon, colon or dash, and with joiningWords also
-// before a joining word) once it holds minWords words, so speech starts soon, and the phrase after
-// a short first sentence is ready before that sentence has played; later phrases are whole
-// sentences, which Kokoro makes while the phrase before plays. No phrase is cut inside a clause.
+// the first other natural break (a comma, semicolon, colon or dash) once it holds minWords words,
+// so speech starts soon, and the phrase after a short first sentence is ready before that sentence
+// has played; later phrases are whole sentences, which Kokoro makes while the phrase before plays.
+// No phrase is cut inside a clause.
 type phrases struct {
 	pending string // the reply's text not yet in a phrase
 	before  int    // the bytes of the reply before pending
 	spoken  int    // words in the phrases cut so far
-	// joiningWords also ends an early phrase before a joining word.
-	joiningWords bool
 }
 
 // cutPhrase is a phrase's text and where it ends in the reply's text, in bytes.
@@ -91,7 +79,7 @@ func (p *phrases) next(final bool) int {
 		if !early || short {
 			continue
 		}
-		if clauseEnd(w.text) || p.joiningWords && i+1 < len(words) && joining[strings.ToLower(words[i+1].text)] && !binding[strings.ToLower(w.text)] {
+		if clauseEnd(w.text) {
 			return w.end
 		}
 	}
