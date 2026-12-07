@@ -340,7 +340,8 @@ export async function openAudio(
     }
     dc.bufferedAmountLowThreshold = screenSendBelow;
     dc.onbufferedamountlow = () => turns.drained();
-    // Asks voice to ready the session for the user's words; it says ready once it can take them.
+    // Tells voice the data channel is open, since voice can't send on it before then; voice answers
+    // ready.
     dc.send(JSON.stringify({ type: "warm" }));
     turns.opened(() => dc.bufferedAmount);
     return {

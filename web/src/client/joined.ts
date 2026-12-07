@@ -30,8 +30,7 @@ export const insecureMessage = "voice-guide needs this page served over https";
 
 // How long, from the audio connection opening, the microphone stays held for a session that never
 // gets ready, as when its greeting's first sound never arrives, and the page waits for it: a round
-// guess, room for a slow first model call before the greeting sounds (over 4 s seen), or for the
-// model's first read of a large session context; to be measured with the largest one allowed.
+// guess, room for a slow first model call before the greeting sounds (over 4 s seen).
 const holdMs = 30_000;
 
 type State = {
