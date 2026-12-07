@@ -59,7 +59,7 @@ Rules for every kind:
 - conversation, speech, user context and agents are modules under `internal/` with fenced boundaries; speech imports conversation, never the reverse ([D1](architecture.md#d1)), checked by depguard lists in `.golangci.yml` ([E3](#e3)).
 - Inside each module the shape is hexagonal ([D31](architecture.md#d31)). The core sits in the module's folder, holds the rules, and declares its ports as small interfaces; it imports nothing outside the module except what its list allows. Adapters live in subfolders by role and implementation ([E5](#e5)).
 - A port is only for I/O. Storage always gets one, so a core never touches the database directly; a vendor or another service gets one where a second real implementation is planned, and a fake never counts as that second implementation. One exception so far: the webhook poster, a port with one real implementation, kept so the network stays out of conversation's tests while the core signs ([D40](architecture.md#d40)). Domain logic is called directly, never through an interface ([D2](architecture.md#d2)).
-- Every port has a fake adapter from its first day, used by the core's tests and by load tests ([D2](architecture.md#d2)).
+- Every port has a fake adapter from its first day, used by the core's tests, and by load tests when they come ([D2](architecture.md#d2)).
 - Only the programs in `cmd/` wire adapters to a core and modules to each other: `cmd/voice` for the service, and `cmd/publish`, `cmd/productkey`, `cmd/webhook` and `cmd/checkspeak` for what each needs.
 - A vendor's package is imported only by its adapter, never by a module's core. The exception is a program in `cmd/` that plays the browser for a check, as `cmd/checkspeak` does for `.claude/skills/measure/check-speak.sh`: it may import the transport's vendor (Pion) itself, since it is the other side of the connection, which no adapter of voice's plays, and it ships in no service.
 - The API's router (`internal/api`), the ticket check (`internal/ticket`), product keys (`internal/productkey`, whose store is an adapter of its own) and the caller a credential names (`internal/access`) sit outside the modules and import none of them, so any module's HTTP adapter registers on the router without importing another module.
@@ -247,7 +247,7 @@ The choices behind the rules above, in a shorter form than the design's decision
 
 <a id="e11"></a>
 #### E11. A docs check on every push
-- Decision: `scripts/lib/check_docs.py` checks links, labels, decision boxes, the decision index, coverage, the doc pairs and plain ASCII, on push and in CI. Labels are never renumbered, and a removed one leaves a gap; `--fix-index` rebuilds the index in reading order.
+- Decision: `scripts/lib/check_docs.py` checks links, labels, decision boxes, the decision index, coverage, the doc pairs, plain ASCII and leftover merge conflict markers in every tracked Markdown file, on push and in CI. Labels are never renumbered, and a removed one leaves a gap; `--fix-index` rebuilds the index in reading order.
 - Needed by: [section 13](#workflow).
 - Why: docs that drift mislead every agent that reads them; stable labels keep links and history intact.
 - Rejected: renumbering labels in reading order, which broke links and lost the history of reversed decisions.
