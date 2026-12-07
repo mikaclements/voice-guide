@@ -1,7 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { at, type Session } from "../client/api.ts";
 import { JoinedSession, type ReplyMeta, type Shown } from "../client/joined.ts";
-import { AgentsPanel } from "./AgentsPanel.tsx";
+import { AgentsTab } from "./AgentsTab.tsx";
 import { StayAwake } from "./awake.ts";
 import { useFollow } from "./follow.ts";
 import { type Agent, listAgents, type StartOptions, startSession } from "./product.ts";
@@ -158,7 +158,7 @@ export function App() {
         </SessionsPanel>
       </div>
       <div hidden={tab !== "agents"} className="agents">
-        <AgentsPanel onPublished={loadAgents} />
+        <AgentsTab onPublished={loadAgents} />
       </div>
     </main>
   );
