@@ -260,6 +260,10 @@ def main():
         for number, line in enumerate(path.read_text(encoding="utf-8").split("\n"), 1):
             if re.search(r"[^\x00-\x7F]", line):
                 problem(path, number, "non-ASCII character")
+            # A merge conflict resolved without removing its markers: code would fail to build,
+            # a doc doesn't.
+            if line.startswith(("<<<<<<< ", ">>>>>>> ")):
+                problem(path, number, "a merge conflict's marker")
 
     if problems:
         print("\n".join(problems))
