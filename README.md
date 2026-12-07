@@ -80,7 +80,7 @@ The conversation has a box of its own beside the form, its controls at the top, 
 
 The page has two tabs: **Test**, where you talk to an agent, and **Agents**, where you make and change agents. The address keeps the tab (`#agents`), so a reload stays on it.
 
-The Agents tab's dropdown lists every agent file with the version voice-guide has published, or "not published", then **New agent**. Your test agents live in `seed/local/agents/`, git-ignored like your resume:
+The Agents tab's dropdown lists every agent file with the version voice-guide has published, or "not published", then **New agent**. Your test agents live in `seed/local/agents/`, git-ignored like your resume. `scripts/up.sh` and `scripts/run.sh` each keep a database of their own, so an agent published under one shows "not published" under the other until you publish it there too:
 
 - **Pick an agent** to fill the form with its settings as voice-guide holds them, under "Version 2 is published, since" and when. The form has one row per setting of the agent file, in the file's order, and the persona last:
   - Name, description, reads, session context names and the persona are free text, lists comma-separated.
