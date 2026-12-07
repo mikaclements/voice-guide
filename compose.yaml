@@ -138,7 +138,8 @@ services:
       retries: 30
 
   # The test page, playing the product's server with the development product key; it reads the
-  # placeholder user, or the developer's own files in seed/local/, from the checkout.
+  # placeholder user, or the developer's own files in seed/local/, from the checkout, and the Agents
+  # tab lists the shipped agents in agents/ and writes test agents to seed/local/agents/.
   page:
     build:
       context: .
@@ -149,7 +150,8 @@ services:
       VOICE_ADDR: voice:8080
       VOICE_DEV_PRODUCT_KEY: ${VOICE_DEV_PRODUCT_KEY:-}
     volumes:
-      - ./seed:/app/seed:ro
+      - ./seed:/app/seed
+      - ./agents:/app/agents:ro
     ports:
       - "127.0.0.1:5173:5173"
     depends_on:
