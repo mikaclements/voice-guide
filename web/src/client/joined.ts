@@ -128,7 +128,7 @@ export function view(s: State, interrupts: boolean): Shown {
 // What a session is handed when joined, and tells back: what to show, the words of a
 // send that wasn't taken, and, once, that the session is over, refused coming first with what made
 // it unusable; and why voice refused a block of the screen, which the session goes on without.
-export type Joining = {
+type Joining = {
   session: string;
   ticket: string;
   fetcher: typeof fetch;

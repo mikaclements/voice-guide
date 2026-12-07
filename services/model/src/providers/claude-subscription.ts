@@ -28,7 +28,7 @@ import { SessionProcesses } from "./session-processes.ts";
 // What the provider needs of the SDK's query: messages read one at a time, so one Claude Code
 // process answers many turns, and a way to stop that process that settles once it has exited, or
 // once the SDK stops waiting for it after 2s and kills it.
-export type SessionQuery = AsyncIterator<SDKMessage> & AsyncDisposable;
+type SessionQuery = AsyncIterator<SDKMessage> & AsyncDisposable;
 export type QueryFn = (params: {
   prompt: AsyncIterable<SDKUserMessage>;
   options?: Options;

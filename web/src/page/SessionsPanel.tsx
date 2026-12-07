@@ -18,7 +18,7 @@ const fastest = 2;
 // A time as voice gives it, in UTC and to the second, so the list reads the same anywhere.
 const when = (t: string) => `${t.replace("T", " ").slice(0, 19)} UTC`;
 
-export type StartFormProps = {
+type StartFormProps = {
   agents: Agent[];
   agentId: string;
   // Whether a session was started on this page, so Start starts another.
@@ -114,7 +114,7 @@ export function StartForm(props: StartFormProps) {
   );
 }
 
-export type PastSessionsProps = {
+type PastSessionsProps = {
   sessions: PastSession[];
   agentName(id: string): string;
   loading: boolean;
