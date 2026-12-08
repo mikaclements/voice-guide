@@ -131,7 +131,7 @@ Rules for every kind:
 <a id="version-control"></a>
 ## 12. Version control
 
-- Commits are small and say why, in Conventional Commits form: `type(scope): description`, with `feat`, `fix`, `test`, `refactor`, `docs`, `build`, `ci` or `chore`. Changes to the agent setup are `chore`.
+- Commits are small and say why, in Conventional Commits form: `type(scope): description`, with `feat`, `fix`, `test`, `refactor`, `docs`, `build`, `ci` or `chore`. Changes to the agent setup are `chore`. The commit-msg hook refuses any other form.
 - One branch per pull request, named `type/short-name` with the pull request's type; titles take the commit form. Descriptions follow the template and read in a minute: four sections (Summary, Diagram, Key files, Notes), about 300 words. The summary opens with what happens before the change and what happens after it, each with a small example from someone using it, so a reader sees the difference without reading the code. Each change in the summary, and each choice a reviewer could question, gives its reason after a bold `Why:`; the diagram is plain ASCII in a code block, so it lines up in any font. Every number a change chooses (a deadline, a limit, a default) gets its own `Why:` saying where it comes from: a measurement, the numbers it is derived from, or a round guess and when it will be measured; the comment beside the constant says the same.
 - Pull requests stay small and hold one idea each ([E9](#e9)).
 - Work that builds on an open pull request is a GitHub stack: it merges bottom up, and GitHub rebases the pull requests above after each merge. When `main` moves or a lower pull request changes, the agent rebases the stack itself and pushes each branch with `--force-with-lease`, never merging one branch into another: GitHub's rebase can't replay a merge commit, so the pull request above would show conflicts after every merge.
@@ -234,7 +234,7 @@ The choices behind the rules above, in a shorter form than the design's decision
 - Why: one sitting of careful review; a reviewer sees whole changes, not fragments. Planning at 600 leaves room for what a build finds, so feature work stays under 800; pull requests of 2,000 lines and more took three or four review rounds each, where ones of a few hundred lines settled in one.
 - Rejected: planning at 800 (more than one sitting); a hard cap at the planned size (a build that finds one more failure path would cross it, or be split mid-idea); splitting a checker from the files it checks; counting lockfiles (one new package can add hundreds of lines nobody reviews line by line); a hard cap at 800 for a refactor (one split to fit a number is harder to review than the whole idea).
 - Status: accepted.
-- Enforced by: guidance only; each pull request reports its real size, generated files shown apart. `.gitattributes` marks them as generated, so GitHub collapses them in the diff.
+- Enforced by: CI's size job (`scripts/pr_size.py`), which counts added plus removed lines the same way and fails past 800 unless a maintainer labels the pull request `size-exception`; each pull request also reports its real size, generated files shown apart. `.gitattributes` marks them as generated, so GitHub collapses them in the diff and the size job leaves them out.
 
 <a id="e10"></a>
 #### E10. A maintainer merges; branches stay

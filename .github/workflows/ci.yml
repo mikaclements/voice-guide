@@ -2,6 +2,7 @@ name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
     branches: [main]
 
@@ -91,3 +92,18 @@ jobs:
 
       - name: Python checks (Ruff, tests)
         run: scripts/lib/check-py.sh
+
+  # The size limit: added plus removed lines, lockfiles, generated files and docs-only changes left
+  # out. A pull request a maintainer labels size-exception skips it.
+  size:
+    if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'size-exception')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Count changed lines
+        run: python3 scripts/pr_size.py "origin/${{ github.base_ref }}" HEAD

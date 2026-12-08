@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Commit messages are Conventional Commits with these types only; merge and revert messages pass.
+set -euo pipefail
+first=$(head -n1 "$1")
+types='feat|fix|test|refactor|docs|build|ci|chore'
+if [[ "$first" =~ ^(Merge\ |Revert\ |fixup!\ |squash!\ ) ]] || [[ "$first" =~ ^($types)(\([A-Za-z0-9._/,\ -]+\))?!?:\ .+ ]]; then
+  exit 0
+fi
+echo "commit-msg: \"$first\" is not type(scope): summary, with type one of ${types//|/, }" >&2
+exit 1

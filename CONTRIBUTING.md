@@ -42,7 +42,7 @@ How voice-guide is built, in plain words. Setting up, the commands and where thi
 | `scripts/webhook.sh set URL\|rotate\|show` | The workspace's webhook. `set` prints the signing secret the first time, the only time it's shown; `rotate` replaces it |
 | `scripts/workspace.sh create NAME` | A new workspace besides the seeded one, so each product has its own agents, keys and webhook. Prints its ID and its first product key, the only time the key is shown; the other scripts take the workspace in `VOICE_WORKSPACE_ID` |
 
-The hooks check and never rewrite. A commit checks the formatting of what is staged and refuses files git ignores. A push runs the docs check, lint, the dead-code check and the tests. CI runs the same on every pull request, with the race detector and the database. The speed numbers in the docs come from the scripts in `.claude/skills/measure/`.
+The hooks check and never rewrite. A commit checks the formatting of what is staged, refuses files git ignores, and refuses a message not in Conventional Commits form. A push runs the docs check, lint, the dead-code check and the tests. CI runs the same on every pull request, with the race detector and the database. The speed numbers in the docs come from the scripts in `.claude/skills/measure/`.
 
 <a id="where-things-are"></a>
 ### Where things are
@@ -178,7 +178,7 @@ Every piece of work is one of four kinds:
 ## 12. Version control
 
 - Small commits in Conventional Commits form.
-- One idea per pull request, planned at 300 to 600 lines; past 800, only a cleanup or refactor that is one idea, or a change agreed with a maintainer first; lockfiles and generated code don't count, and docs-only work is exempt.
+- One idea per pull request, planned at 300 to 600 lines; past 800, only a cleanup or refactor that is one idea, or a change agreed with a maintainer first, who labels it `size-exception` for CI's size check; lockfiles and generated code don't count, and docs-only work is exempt.
 - Work that builds on an open pull request is a GitHub stack, merged bottom up. When something below it changes, the stack is rebased and pushed with `--force-with-lease`, never updated with merge commits.
 - A pull request's description reads in a minute: a summary that opens with how things work before and after the change, each with a small example, then every change with its why; a diagram, the key files, and notes. Every number chosen, such as a timeout or a limit, says where it comes from, even when it's a guess.
 - The hooks are never skipped.

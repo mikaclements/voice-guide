@@ -9,7 +9,8 @@
       "Bash(docker compose *)",
       "Bash(git commit *)",
       "Bash(git push *)",
-      "Bash(gh pr create *)"
+      "Bash(gh pr create *)",
+      "Bash(scripts/check*)"
     ],
     "deny": [
       "Bash(gh pr merge *)",
@@ -49,7 +50,11 @@
       "Bash(gh repo edit *--visibility*)",
       "Bash(gh api *visibility*)",
       "Read(./.env)",
-      "Read(./.env.*)"
+      "Read(./.env.*)",
+      "Bash(gh pr edit *size-exception*)",
+      "Bash(gh issue edit *size-exception*)",
+      "Bash(gh api *size-exception*)",
+      "Bash(gh api graphql*resolveReviewThread*)"
     ]
   },
   "hooks": {
