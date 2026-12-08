@@ -46,7 +46,9 @@ CITING = [
     *sorted(
         note
         for note in LOCAL_NOTES.rglob("*.md")
-        if "docs-check: skip" not in note.read_text(encoding="utf-8")
+        # A snapshot or installed packages kept inside the notes are other files, not notes.
+        if not any(part.startswith(".") or part == "node_modules" for part in note.parts)
+        and "docs-check: skip" not in note.read_text(encoding="utf-8")
     ),
 ]
 
