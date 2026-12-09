@@ -48,10 +48,8 @@ function probe() {
     const lines = document.querySelectorAll(".turn");
     const line = lines[lines.length - 1];
     if (!line || line.querySelector(".who")?.textContent === "You") return;
-    // The line holds who spoke, the reply's text, then the page's line beneath it; an empty reply
-    // has no text of its own.
-    const node = line.childNodes[1];
-    const shown = node?.nodeType === Node.TEXT_NODE ? (node.textContent ?? "") : "";
+    // The line holds who spoke, the reply's text in its own box, then the page's line beneath it.
+    const shown = line.querySelector(".text")?.textContent ?? "";
     if (shown !== p.text.at(-1)?.[1]) p.text.push([Date.now(), shown]);
   }).observe(document, { subtree: true, childList: true, characterData: true });
   (window as unknown as { probe: Probe }).probe = p;
@@ -154,13 +152,13 @@ try {
 
   await finished(1);
   for (let i = 0; i < turns; i++) {
-    await page.locator("form input").fill(said[i % said.length]);
+    await page.getByRole("textbox", { name: "Words to send" }).fill(said[i % said.length]);
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await finished(i + 2);
   }
   const metas = await page.locator(".turn .meta").allTextContents();
   await page.getByRole("button", { name: "End", exact: true }).click();
-  await page.getByText("(ended)").waitFor();
+  await page.getByText("Ended", { exact: true }).waitFor();
 
   const p = await read();
   p.presses.forEach((press, i) => {

@@ -5,7 +5,7 @@ import { AgentsTab } from "./AgentsTab.tsx";
 import { StayAwake } from "./awake.ts";
 import { useFollow } from "./follow.ts";
 import { type Agent, listAgents, type StartOptions, startSession } from "./product.ts";
-import { SessionsPanel } from "./SessionsPanel.tsx";
+import { SessionsPanel, startFormId } from "./SessionsPanel.tsx";
 import { Starter } from "./starting.ts";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -148,7 +148,7 @@ export function App() {
           error={error}
         >
           <SessionView
-            {...{ agents, session, shown, words, starting, error, wakeNote }}
+            {...{ agents, listing, session, shown, words, starting, error, wakeNote }}
             on={{
               // A failed End shows in the session's notes, and leaves it live to press again.
               end: act(() => joined.current?.end().catch(() => {})),
@@ -191,10 +191,13 @@ function beneath(m: ReplyMeta): string {
 // What the page draws, and the presses it hands on.
 type SessionViewProps = {
   agents: Agent[];
+  // Whether the agents are being listed.
+  listing: boolean;
   session?: Session;
   shown?: Shown;
   words: string;
   starting: boolean;
+  // What listing the agents or the last start failed with.
   error: string;
   // Why the display may turn off during the session, when it may.
   wakeNote?: string;
@@ -204,10 +207,24 @@ type SessionViewProps = {
   };
 };
 
-// The conversation's panel: the session's controls at its top, the transcript scrolling between,
-// kept at its newest line, and the box to type in at its bottom.
+type Tone = "ready" | "busy" | "waiting" | "off";
+
+// The session's state in a word or two, for the badge in the conversation's head: over, muted, or
+// what the microphone is doing; none while there is no microphone, whose notes say why.
+export function statusOf(s: Shown): { text: string; tone: Tone } | undefined {
+  if (s.over) return { text: "Ended", tone: "off" };
+  if (!s.status) return undefined;
+  if (s.mute === "Unmute") return { text: "Muted", tone: "off" };
+  const tone = s.status === "Listening" ? "ready" : s.status === "Answering" ? "busy" : "waiting";
+  return { text: s.status, tone };
+}
+
+// The conversation's panel: its head names the agent and holds the session's state and controls,
+// notes beneath it, the transcript scrolling between, kept at its newest line, and at its foot the
+// box to type in, or once the session is over, why, with Start again. With no session yet, it says
+// how to start one.
 export function SessionView(props: SessionViewProps) {
-  const { agents, session, shown, words, starting, error, wakeNote, on } = props;
+  const { agents, listing, session, shown, words, starting, error, wakeNote, on } = props;
   const busy = starting || Boolean(shown?.busy);
   const locked = shown?.locked ?? true;
   const agentName = (id: string) => agents.find((a) => a.id === id)?.name ?? id;
@@ -219,51 +236,84 @@ export function SessionView(props: SessionViewProps) {
   useEffect(() => {
     if (sessionId) panel.current?.scrollIntoView({ block: "nearest" });
   }, [sessionId]);
+  const live = Boolean(session && !shown?.over);
+  const status = shown && statusOf(shown);
+  const notes = [...(shown?.notes ?? []), ...(wakeNote ? [wakeNote] : [])];
   return (
-    <section className="conversation" aria-label="Conversation" ref={panel}>
-      <div className="conversation-top">
-        {shown && !shown.over && (
-          <div className="row controls">
-            <button type="button" onClick={on.end} disabled={busy}>
-              End
-            </button>
-            {shown.blocked && (
-              <button type="button" onClick={on.playAfterPress}>
+    <section className="conversation card" aria-label="Conversation" ref={panel}>
+      {session && (
+        <div className="conversation-head">
+          <div className="title">
+            <strong>{agentName(session.agent_id)}</strong>
+            <div className="state">
+              {status && <span className={`status ${status.tone}`}>{status.text}</span>}
+              <span className="meta" title={`Session ${session.id}`}>
+                Version {session.agent_version} · session {session.id}
+              </span>
+            </div>
+          </div>
+          {live && shown && (
+            <div className="actions">
+              {shown.mute && (
+                <button type="button" onClick={on.mute}>
+                  {shown.mute}
+                </button>
+              )}
+              <button type="button" className="danger" onClick={on.end} disabled={busy}>
+                End
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      {(notes.length > 0 || shown?.blocked) && (
+        <div className="notices">
+          {shown?.blocked && (
+            <p className="notice">
+              The browser plays the agent only after a press on the page.
+              <button type="button" className="primary" onClick={on.playAfterPress}>
                 Tap to hear the agent
               </button>
-            )}
-            {shown.mute && !shown.blocked && <span className="meta">{shown.status}</span>}
-            {shown.mute && (
-              <button type="button" onClick={on.mute}>
-                {shown.mute}
-              </button>
-            )}
-          </div>
-        )}
-        {!agents.length && !error && <p className="meta">Loading agents…</p>}
-        {shown?.notes.map((n) => (
-          <p className="meta" key={n}>
-            {n}
-          </p>
-        ))}
-        {wakeNote && <p className="meta">{wakeNote}</p>}
-        {session && (
-          <p className="meta">
-            Session {session.id} with {agentName(session.agent_id)}, version {session.agent_version}
-            {shown?.over && " (ended)"}
-          </p>
-        )}
-        {shown?.over && <p className="meta">{shown.over}</p>}
-      </div>
+            </p>
+          )}
+          {notes.map((n) => (
+            <p className={n === wakeNote ? "notice quiet" : "notice"} key={n}>
+              {n}
+            </p>
+          ))}
+        </div>
+      )}
       <div className="transcript">
         <section className="lines" ref={box} aria-label="Transcript">
-          {!session && <p className="meta">Start a session to talk.</p>}
+          {!session && (
+            <div className="empty">
+              {starting ? (
+                <strong>Starting…</strong>
+              ) : !agents.length && listing ? (
+                <strong>Loading agents…</strong>
+              ) : !agents.length ? (
+                <>
+                  <strong>No agents to start</strong>
+                  <span>
+                    {error
+                      ? "Listing them failed; the start form says why."
+                      : "Publish one in the Agents tab."}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <strong>No session yet</strong>
+                  <span>Pick an agent and press Start, then talk or type.</span>
+                </>
+              )}
+            </div>
+          )}
           {shown?.lines.map((l) => (
-            <div className="turn" key={l.id}>
-              <span className="who">
+            <div className={`turn ${l.who}`} key={l.id}>
+              <span className="who sr-only">
                 {l.who === "you" ? "You" : agentName(session?.agent_id ?? "")}
               </span>
-              {l.text}
+              <div className="text">{l.text}</div>
               {l.meta && <div className="meta">{beneath(l.meta)}</div>}
             </div>
           ))}
@@ -282,19 +332,33 @@ export function SessionView(props: SessionViewProps) {
           </button>
         )}
       </div>
-      {session && (
-        <form className="row" onSubmit={on.send}>
+      {live && (
+        <form className="composer" onSubmit={on.send}>
           <input
             ref={input}
+            className="words"
+            aria-label="Words to send"
             value={words}
             onChange={(e) => on.words(e.target.value)}
-            placeholder="Hi, I'm ready. Please start the interview."
+            placeholder={status?.tone === "ready" ? "Talk, or type here" : "Type here"}
             disabled={locked}
           />
-          <button type="submit" disabled={locked || !words.trim()}>
+          <button type="submit" className="primary" disabled={locked || !words.trim()}>
             Send
           </button>
         </form>
+      )}
+      {session && shown?.over && (
+        <div className="composer over">
+          {/* What a start from here failed with, which a phone would otherwise show below the
+              screen, beside the start form. */}
+          {error && <p className="error">{error}</p>}
+          <p>{shown.over}</p>
+          {/* Sends the start form, wherever it is on the screen, with its settings. */}
+          <button type="submit" form={startFormId} className="primary" disabled={busy}>
+            Start again
+          </button>
+        </div>
       )}
     </section>
   );
