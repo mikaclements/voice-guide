@@ -140,29 +140,60 @@ const list = (sessions: PastSession[], rest: { loading?: boolean; error?: string
     }),
   );
 
-test("past sessions list the agent, when each started and ended, the summary's status and text", () => {
-  const html = list([
-    past({}),
-    past({ id: "s2", agent_id: "a2", ended_at: null, summary: null, summary_status: null }),
-  ]);
-  assert.match(html, /"who">Mock interviewer<\/span>/);
+test("past sessions list the agent, when each started on the page's clock, to the second in UTC on hover, how long it ran, and the summary, which a press opens whole", () => {
+  const html = list([past({})]);
   assert.match(
     html,
-    /started 2026-11-21 10:00:00 UTC, ended 2026-11-21 10:05:00 UTC · summary written/,
+    new RegExp(
+      `<button type="button" class="past-head" aria-expanded="false"><span class="who">Mock interviewer</span><span class="when"><time dateTime="2026-11-21T10:00:00.123Z" title="Started 2026-11-21 10:00:00 UTC">${panel.shortWhen("2026-11-21T10:00:00.123Z")}</time> · 5 min</span></button><div class="summary">Covered the resume\\.</div>`,
+    ),
   );
-  assert.match(html, /<div class="summary">Covered the resume\.<\/div>/);
-  assert.match(html, /"who">a2<\/span><span class="meta">started [^<]*, still live</);
   assert.match(html, />Refresh<\/button>/);
+});
+
+test("a past session still live, or whose summary is coming or won't come, has a badge saying so, and one with no summary nothing to open", () => {
+  const badge = (rest: Partial<PastSession>) =>
+    list([past(rest)]).match(/class="badge[^"]*">[^<]*/)?.[0];
+  assert.equal(
+    badge({ ended_at: null, summary: null, summary_status: null }),
+    'class="badge live">Live',
+  );
+  assert.equal(badge({ summary: null, summary_status: "pending" }), 'class="badge">Summary coming');
+  assert.equal(badge({ summary: null, summary_status: "none" }), 'class="badge">No summary');
+  assert.equal(badge({}), undefined);
+  const live = list([past({ ended_at: null, summary: null, summary_status: null })]);
+  assert.match(live, /<div class="past-head"><span class="who">/);
+  assert.doesNotMatch(live, /<button type="button" class="past-head"|class="summary"|· \d/);
+});
+
+test("a past session's time is the time alone today, the day this year, the date before, on the clock where the page is read", () => {
+  const now = new Date("2026-12-09T01:00:00Z");
+  assert.deepEqual(
+    [
+      "2026-12-08T16:00:00Z",
+      "2026-12-07T05:03:00Z",
+      "2025-12-31T14:59:00Z",
+      "2025-12-31T15:00:00Z",
+    ].map((t) => panel.shortWhen(t, now, "Asia/Tokyo")),
+    ["Today 01:00", "7 Dec 14:03", "31 Dec 2025 23:59", "1 Jan 00:00"],
+  );
+  assert.equal(panel.shortWhen("2026-12-08T16:00:00Z", now, "UTC"), "8 Dec 16:00");
+});
+
+test("how long a session ran reads to the second under a minute, to the minute after", () => {
+  const from = "2026-11-21T10:00:00Z";
+  const after = (s: number) => new Date(Date.parse(from) + s * 1000).toISOString();
+  assert.deepEqual(
+    [0, 12, 59.4, 59.6, 299.9, 3540, 3599, 3600, 3900, -5].map((s) => panel.length(from, after(s))),
+    ["0 s", "12 s", "59 s", "1 min", "5 min", "59 min", "1 h", "1 h", "1 h 5 min", "0 s"],
+  );
 });
 
 test("each past session is a block of its own, its summary beneath with its paragraphs and line breaks as written", () => {
   const summary = "Where we got to.\n\nThe story:\n- the bug\n- the fix\n";
   const html = list([past({ summary }), past({ id: "s2", summary: null })]);
-  assert.equal(html.match(/<article class="past">/g)?.length, 2);
-  assert.match(
-    html,
-    /<article class="past"><div><span class="who">Mock interviewer<\/span><span class="meta">[^<]*<\/span><\/div><div class="summary">/,
-  );
+  assert.equal(html.match(/<li class="past">/g)?.length, 2);
+  assert.match(html, /<li class="past"><button[^>]*>.*?<\/button><div class="summary">/);
   assert.match(
     html,
     /<div class="summary">Where we got to\.\n\nThe story:\n- the bug\n- the fix<\/div>/,
