@@ -53,7 +53,7 @@ func TestASessionHasOneSummaryHoweverManySavesRaceForIt(t *testing.T) {
 	}
 }
 
-func TestAnAgentReadsOnlyTheSummariesItWroteAndEveryoneTheProfile(t *testing.T) {
+func TestAnAgentReadsOnlyTheSummariesItWroteAndEveryAgentAnotherKind(t *testing.T) {
 	s, pool := storeWithTwoUsers(t)
 	if _, _, err := s.AddSummary(context.Background(), summaryOf(uuid.NewV7(), keeper, "Covered knots.")); err != nil {
 		t.Fatalf("AddSummary: %v", err)
@@ -61,9 +61,9 @@ func TestAnAgentReadsOnlyTheSummariesItWroteAndEveryoneTheProfile(t *testing.T) 
 	if _, _, err := s.AddSummary(context.Background(), summaryOf(uuid.NewV7(), captain, "Covered the crossing.")); err != nil {
 		t.Fatalf("AddSummary: %v", err)
 	}
-	add(t, pool, workspace, sailor, usercontext.KindProfile, "Likes the night watch.", uuid.Nil())
+	add(t, pool, workspace, sailor, otherKind, "Likes the night watch.", uuid.Nil())
 	for agent, want := range map[uuid.UUID][]string{keeper: {"Covered knots.", "Likes the night watch."}, captain: {"Covered the crossing.", "Likes the night watch."}} {
-		got, err := s.Current(context.Background(), workspace, sailor, []string{usercontext.KindSessionSummary, usercontext.KindProfile}, agent, 20)
+		got, err := s.Current(context.Background(), workspace, sailor, []string{usercontext.KindSessionSummary, otherKind}, agent, 20)
 		if c := contents(got); err != nil || len(c) != 2 || !containsAll(c, want) {
 			t.Errorf("agent %s read %q, %v; want %q", agent, c, err, want)
 		}
@@ -157,7 +157,7 @@ func TestASessionsSummaryReadsBackAsItStandsOnlyForItsOwnUserAndWorkspace(t *tes
 func TestAtMostTheLimitOfEachKindIsReadNewestFirst(t *testing.T) {
 	s, pool := storeWithTwoUsers(t)
 	ctx := context.Background()
-	add(t, pool, workspace, sailor, usercontext.KindProfile, "Likes the night watch.", uuid.Nil())
+	add(t, pool, workspace, sailor, otherKind, "Likes the night watch.", uuid.Nil())
 	for i := range 3 {
 		it := summaryOf(uuid.NewV7(), keeper, []string{"Oldest.", "Older.", "Newest."}[i])
 		it.SessionEnded = time.Now().Add(time.Duration(i) * time.Minute)
@@ -165,8 +165,8 @@ func TestAtMostTheLimitOfEachKindIsReadNewestFirst(t *testing.T) {
 			t.Fatalf("AddSummary: %v", err)
 		}
 	}
-	got, err := s.Current(ctx, workspace, sailor, []string{usercontext.KindSessionSummary, usercontext.KindProfile}, keeper, 2)
+	got, err := s.Current(ctx, workspace, sailor, []string{usercontext.KindSessionSummary, otherKind}, keeper, 2)
 	if c := contents(got); err != nil || len(c) != 3 || !containsAll(c, []string{"Newest.", "Older.", "Likes the night watch."}) {
-		t.Errorf("Current = %q, %v; want the two newest summaries and the profile, each kind held to the limit", c, err)
+		t.Errorf("Current = %q, %v; want the two newest summaries and the other kind's item, each kind held to the limit", c, err)
 	}
 }

@@ -52,18 +52,15 @@ func contents(items []usercontext.Item) []string {
 	return out
 }
 
-func TestOnlyTheRequestedKindsLoadInTheirOrderNewestFirst(t *testing.T) {
+func TestOnlyTheRequestedKindLoadsNewestFirst(t *testing.T) {
 	svc, _, _ := itemsOf(
 		usercontext.KindSessionSummary, "Practised knots.",
-		usercontext.KindProfile, "Likes the night watch.",
+		// The table's other kind, which nothing writes or reads.
+		"profile", "Likes the night watch.",
 		usercontext.KindSessionSummary, "Practised tides.",
 	)
-	got := contents(load(t, svc, 1000, usercontext.KindProfile, usercontext.KindSessionSummary).Items)
-	if want := []string{"Likes the night watch.", "Practised tides.", "Practised knots."}; !slices.Equal(got, want) {
-		t.Errorf("loaded %q, want %q: the profile, then the summaries newest first", got, want)
-	}
 	if got := contents(load(t, svc, 1000, usercontext.KindSessionSummary).Items); !slices.Equal(got, []string{"Practised tides.", "Practised knots."}) {
-		t.Errorf("loaded %q, want the summaries only, never the profile", got)
+		t.Errorf("loaded %q, want the summaries newest first, never another kind", got)
 	}
 }
 
@@ -91,8 +88,8 @@ func TestTheLimitCoversEverythingLoadedNotEachItemAlone(t *testing.T) {
 
 func TestTheLimitCountsCharactersNotBytes(t *testing.T) {
 	// Six characters, eighteen bytes in UTF-8.
-	svc, _, _ := itemsOf(usercontext.KindProfile, "夜の見張り番")
-	if got := load(t, svc, 6, usercontext.KindProfile); len(got.Items) != 1 || len(got.LeftOut) != 0 {
+	svc, _, _ := itemsOf(usercontext.KindSessionSummary, "夜の見張り番")
+	if got := load(t, svc, 6, usercontext.KindSessionSummary); len(got.Items) != 1 || len(got.LeftOut) != 0 {
 		t.Errorf("loaded %q, left out %v; an item exactly at the limit fits", contents(got.Items), got.LeftOut)
 	}
 }
@@ -101,13 +98,13 @@ func TestOneCharacterOverTheLimitIsLeftOut(t *testing.T) {
 	// The limit is 5 characters: the first case's item has 6; the second's newest item takes 3
 	// of the 5, leaving 2 for the older one's 3.
 	tests := map[string][]string{
-		"an item alone":                   {usercontext.KindProfile, "夜の見張り番"},
-		"an item after the ones that fit": {usercontext.KindProfile, "見張り", usercontext.KindProfile, "灯台番"},
+		"an item alone":                   {usercontext.KindSessionSummary, "夜の見張り番"},
+		"an item after the ones that fit": {usercontext.KindSessionSummary, "見張り", usercontext.KindSessionSummary, "灯台番"},
 	}
 	for name, items := range tests {
 		t.Run(name, func(t *testing.T) {
 			svc, _, ids := itemsOf(items...)
-			got := load(t, svc, 5, usercontext.KindProfile)
+			got := load(t, svc, 5, usercontext.KindSessionSummary)
 			if !slices.Equal(got.LeftOut, ids[:1]) || len(got.Items) != len(ids)-1 {
 				t.Errorf("loaded %q, left out %v; want the oldest item, %v, left out", contents(got.Items), got.LeftOut, ids[0])
 			}
@@ -141,10 +138,10 @@ func TestItemsPastTheRowLimitAreNeitherReadNorListedAsLeftOut(t *testing.T) {
 func TestARequestUserContextCantAnswerIsRefused(t *testing.T) {
 	svc, _, _ := itemsOf()
 	tests := map[string]usercontext.LoadRequest{
-		"no workspace":           {User: sailor, Kinds: []string{usercontext.KindProfile}, MaxChars: 10},
-		"no user":                {Workspace: workspace, Kinds: []string{usercontext.KindProfile}, MaxChars: 10},
-		"a zero limit":           {Workspace: workspace, User: sailor, Kinds: []string{usercontext.KindProfile}},
-		"an unknown kind":        {Workspace: workspace, User: sailor, Kinds: []string{"diary"}, MaxChars: 10},
+		"no workspace":           {User: sailor, Agent: keeper, Kinds: []string{usercontext.KindSessionSummary}, MaxChars: 10},
+		"no user":                {Workspace: workspace, Agent: keeper, Kinds: []string{usercontext.KindSessionSummary}, MaxChars: 10},
+		"a zero limit":           {Workspace: workspace, User: sailor, Agent: keeper, Kinds: []string{usercontext.KindSessionSummary}},
+		"an unknown kind":        {Workspace: workspace, User: sailor, Agent: keeper, Kinds: []string{"profile"}, MaxChars: 10},
 		"summaries for no agent": {Workspace: workspace, User: sailor, Kinds: []string{usercontext.KindSessionSummary}, MaxChars: 10},
 	}
 	for name, r := range tests {

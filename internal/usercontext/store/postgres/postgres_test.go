@@ -34,6 +34,10 @@ func storeWithTwoUsers(t *testing.T) (*postgres.Items, *pgxpool.Pool) {
 }
 
 // add saves an item and returns its ID; replaces is the nil UUID for a first item.
+// otherKind is the table's other kind, which no code writes; these tests use
+// it where an item that isn't a session summary matters.
+const otherKind = "profile"
+
 func add(t *testing.T, pool *pgxpool.Pool, ws, user uuid.UUID, kind, content string, replaces uuid.UUID) uuid.UUID {
 	t.Helper()
 	id := uuid.NewV7()
@@ -76,7 +80,7 @@ func contents(items []usercontext.Item) []string {
 func TestCurrentReturnsOnlyTheNamedKindsNewestFirst(t *testing.T) {
 	s, pool := storeWithTwoUsers(t)
 	add(t, pool, workspace, sailor, usercontext.KindSessionSummary, "Practised knots.", uuid.Nil())
-	add(t, pool, workspace, sailor, usercontext.KindProfile, "Likes the night watch.", uuid.Nil())
+	add(t, pool, workspace, sailor, otherKind, "Likes the night watch.", uuid.Nil())
 	add(t, pool, workspace, sailor, usercontext.KindSessionSummary, "Practised tides.", uuid.Nil())
 
 	got := current(t, s, workspace, sailor, usercontext.KindSessionSummary)
@@ -113,7 +117,7 @@ func TestByIDReturnsTheNamedItemsReplacedOrNot(t *testing.T) {
 	s, pool := storeWithTwoUsers(t)
 	first := add(t, pool, workspace, sailor, usercontext.KindSessionSummary, "Deckhand, two seasons.", uuid.Nil())
 	add(t, pool, workspace, sailor, usercontext.KindSessionSummary, "Bosun, three seasons.", first)
-	profile := add(t, pool, workspace, sailor, usercontext.KindProfile, "Likes the night watch.", uuid.Nil())
+	profile := add(t, pool, workspace, sailor, otherKind, "Likes the night watch.", uuid.Nil())
 	summary := add(t, pool, workspace, sailor, usercontext.KindSessionSummary, "Practised knots.", uuid.Nil())
 
 	got, err := s.ByID(context.Background(), workspace, sailor, []uuid.UUID{summary, first, profile})
@@ -129,10 +133,10 @@ func TestByIDReturnsTheNamedItemsReplacedOrNot(t *testing.T) {
 
 func TestItemsRefusesAnIDOutsideTheUsersItemsInTheWorkspace(t *testing.T) {
 	s, pool := storeWithTwoUsers(t)
-	mine := add(t, pool, workspace, sailor, usercontext.KindProfile, "Likes the night watch.", uuid.Nil())
+	mine := add(t, pool, workspace, sailor, otherKind, "Likes the night watch.", uuid.Nil())
 	tests := map[string]uuid.UUID{
-		"another workspace's": add(t, pool, elsewhere, sailor, usercontext.KindProfile, "Written for the ferry port.", uuid.Nil()),
-		"another user's":      add(t, pool, workspace, navigator, usercontext.KindProfile, "Likes charts.", uuid.Nil()),
+		"another workspace's": add(t, pool, elsewhere, sailor, otherKind, "Written for the ferry port.", uuid.Nil()),
+		"another user's":      add(t, pool, workspace, navigator, otherKind, "Likes charts.", uuid.Nil()),
 		"one never saved":     uuid.NewV7(),
 	}
 	for name, id := range tests {
@@ -149,7 +153,7 @@ func TestTheTableRefusesWhatAnItemMayNotBe(t *testing.T) {
 	_, pool := storeWithTwoUsers(t)
 	first := add(t, pool, workspace, sailor, usercontext.KindSessionSummary, "Deckhand, two seasons.", uuid.Nil())
 	add(t, pool, workspace, sailor, usercontext.KindSessionSummary, "Bosun, three seasons.", first)
-	profile := add(t, pool, workspace, sailor, usercontext.KindProfile, "Likes the night watch.", uuid.Nil())
+	profile := add(t, pool, workspace, sailor, otherKind, "Likes the night watch.", uuid.Nil())
 	// What refuses each: its SQLSTATE and, for a constraint, the constraint's name.
 	const check, unique, foreignKey, restrict = "23514", "23505", "23503", "23001"
 	const replacesFK = "context_items_replaces_workspace_id_user_id_kind_fkey"
@@ -164,10 +168,10 @@ func TestTheTableRefusesWhatAnItemMayNotBe(t *testing.T) {
 			return insert(pool, uuid.NewV7(), workspace, sailor, "resume", "Deckhand, two seasons.", uuid.Nil())
 		}, check, "context_items_kind_check"},
 		"an ID that isn't a UUIDv7": {func() error {
-			return insert(pool, uuid.NewV4(), workspace, sailor, usercontext.KindProfile, "Likes the night watch.", uuid.Nil())
+			return insert(pool, uuid.NewV4(), workspace, sailor, otherKind, "Likes the night watch.", uuid.Nil())
 		}, check, "context_items_id_check"},
 		"empty content": {func() error {
-			return insert(pool, uuid.NewV7(), workspace, sailor, usercontext.KindProfile, "", uuid.Nil())
+			return insert(pool, uuid.NewV7(), workspace, sailor, otherKind, "", uuid.Nil())
 		}, check, "context_items_content_check"},
 		"a second replacement of one item": {func() error {
 			return insert(pool, uuid.NewV7(), workspace, sailor, usercontext.KindSessionSummary, "Mate, four seasons.", first)
@@ -176,7 +180,7 @@ func TestTheTableRefusesWhatAnItemMayNotBe(t *testing.T) {
 			return insert(pool, uuid.NewV7(), workspace, sailor, usercontext.KindSessionSummary, "Bosun.", profile)
 		}, foreignKey, replacesFK},
 		"replacing another user's item": {func() error {
-			return insert(pool, uuid.NewV7(), workspace, navigator, usercontext.KindProfile, "Likes charts.", profile)
+			return insert(pool, uuid.NewV7(), workspace, navigator, otherKind, "Likes charts.", profile)
 		}, foreignKey, replacesFK},
 		"an edit in place": {func() error {
 			_, err := pool.Exec(context.Background(), "UPDATE user_context.context_items SET content = 'Captain.' WHERE id = $1", first)
@@ -195,8 +199,8 @@ func TestTheTableRefusesWhatAnItemMayNotBe(t *testing.T) {
 
 func TestAReplacementReadsBackTheItemItReplaced(t *testing.T) {
 	s, pool := storeWithTwoUsers(t)
-	first := add(t, pool, workspace, sailor, usercontext.KindProfile, "Likes the night watch.", uuid.Nil())
-	second := add(t, pool, workspace, sailor, usercontext.KindProfile, "Likes the dawn watch.", first)
+	first := add(t, pool, workspace, sailor, otherKind, "Likes the night watch.", uuid.Nil())
+	second := add(t, pool, workspace, sailor, otherKind, "Likes the dawn watch.", first)
 
 	got, err := s.ByID(context.Background(), workspace, sailor, []uuid.UUID{first, second})
 	if err != nil || len(got) != 2 {
@@ -211,7 +215,7 @@ func TestAReplacementReadsBackTheItemItReplaced(t *testing.T) {
 			t.Errorf("item %s replaces %s, want %s", it.Content, it.Replaces, want)
 		}
 	}
-	current, err := s.Current(context.Background(), workspace, sailor, []string{usercontext.KindProfile}, keeper, 20)
+	current, err := s.Current(context.Background(), workspace, sailor, []string{otherKind}, keeper, 20)
 	if err != nil || len(current) != 1 || current[0].Replaces != first {
 		t.Errorf("Current = %+v, %v; want the replacement, saying what it replaced", current, err)
 	}

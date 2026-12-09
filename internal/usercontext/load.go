@@ -10,19 +10,19 @@ import (
 	"uuid"
 )
 
-// The kinds of context item user context holds. An agent declares which of them it reads. What a
-// product already knows, a document, arrives as session context instead.
-const (
-	KindProfile        = "profile"
-	KindSessionSummary = "session_summary"
-)
+// KindSessionSummary is the one kind of context item user context holds: what
+// a session learned, written when it ends. An agent declares the kinds it
+// reads. What a product already knows, a document, arrives as session context
+// instead.
+const KindSessionSummary = "session_summary"
 
 // Kinds lists every kind user context holds.
-func Kinds() []string { return []string{KindProfile, KindSessionSummary} }
+func Kinds() []string { return []string{KindSessionSummary} }
 
 // Item is something user context holds about a user. An item never changes: a
-// change is a new item that replaces it, so a session can tell that what it
-// loaded is no longer current.
+// correction would be a new item that replaces it; a running session keeps
+// what it loaded, and the next one loads the correction. Nothing writes a
+// correction yet; loading already skips a replaced item.
 type Item struct {
 	ID        uuid.UUID
 	Workspace uuid.UUID

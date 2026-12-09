@@ -89,7 +89,7 @@ func stalledDatabase(t *testing.T) string {
 }
 
 func TestPublishGivesUpOnADatabaseThatNeverAnswers(t *testing.T) {
-	getenv := env(map[string]string{"DATABASE_URL": stalledDatabase(t), "VOICE_AGENTS_DIR": agentsFolder(t, "profile")})
+	getenv := env(map[string]string{"DATABASE_URL": stalledDatabase(t), "VOICE_AGENTS_DIR": agentsFolder(t, "session_summary")})
 	done := make(chan error, 1)
 	go func() { done <- run(context.Background(), getenv, slog.New(slog.DiscardHandler), 100*time.Millisecond) }()
 	select {
@@ -106,8 +106,8 @@ func TestPublishGivesUpOnADatabaseThatNeverAnswers(t *testing.T) {
 // publishing refuses it before reaching the database: here, one no one
 // listens on.
 func TestPublishRefusesAnAgentReadingAKindUserContextDoesntHold(t *testing.T) {
-	getenv := env(map[string]string{"DATABASE_URL": "postgres://keeper@127.0.0.1:1/harbour?sslmode=disable", "VOICE_AGENTS_DIR": agentsFolder(t, "profile, diary")})
-	if err := run(context.Background(), getenv, slog.New(slog.DiscardHandler), publishTimeout); err == nil || !strings.Contains(err.Error(), `reads "diary"`) {
+	getenv := env(map[string]string{"DATABASE_URL": "postgres://keeper@127.0.0.1:1/harbour?sslmode=disable", "VOICE_AGENTS_DIR": agentsFolder(t, "session_summary, profile")})
+	if err := run(context.Background(), getenv, slog.New(slog.DiscardHandler), publishTimeout); err == nil || !strings.Contains(err.Error(), `reads "profile"`) {
 		t.Errorf("run = %v, want a refusal naming the unknown kind", err)
 	}
 }
