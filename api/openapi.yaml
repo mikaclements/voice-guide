@@ -807,7 +807,7 @@ components:
           description: Empty when the file has none.
         reads:
           type: array
-          description: The context kinds the agent may be given about a user.
+          description: The context kinds the agent may be given about a user. The one kind is `session_summary`, the agent's own summaries of the user's earlier sessions.
           items:
             type: string
         session_context:

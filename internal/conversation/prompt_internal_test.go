@@ -25,7 +25,8 @@ func sessionContextBlocks() []SessionContextBlock {
 func loadedItems() []usercontext.Item {
 	return []usercontext.Item{
 		{Kind: usercontext.KindSessionSummary, Content: "Asked about fog signals."},
-		{Kind: usercontext.KindProfile, Content: "Prefers short answers."},
+		// A kind of its own, so the prompt shows each item tagged with its kind.
+		{Kind: "watch_note", Content: "Prefers short answers."},
 	}
 }
 
@@ -68,7 +69,7 @@ func TestThePersonaComesFirstThenTheUserThenTheConversationThenTheNewWords(t *te
 
 func TestTheSecondLayerHoldsWhatTheSessionWasGivenAboutTheUser(t *testing.T) {
 	sessionPart := sessionContextIntro + "\n\n<logbook>\nThree storms this month.\n</logbook>\n\n<chart>\nRocks to the north.\n</chart>"
-	userPart := userContextIntro + "\n\n<session_summary>\nAsked about fog signals.\n</session_summary>\n\n<profile>\nPrefers short answers.\n</profile>"
+	userPart := userContextIntro + "\n\n<session_summary>\nAsked about fog signals.\n</session_summary>\n\n<watch_note>\nPrefers short answers.\n</watch_note>"
 	tests := map[string]struct {
 		sessionContext []SessionContextBlock
 		userContext    []usercontext.Item

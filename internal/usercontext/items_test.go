@@ -13,7 +13,7 @@ import (
 func TestItemsComeBackInTheOrderAskedForReplacedOrNot(t *testing.T) {
 	svc, store, ids := itemsOf(
 		usercontext.KindSessionSummary, "Deckhand, two seasons.",
-		usercontext.KindProfile, "Likes the night watch.",
+		usercontext.KindSessionSummary, "Likes the night watch.",
 		usercontext.KindSessionSummary, "Practised knots.",
 	)
 	store.Add(usercontext.Item{ID: uuid.NewV7(), Workspace: workspace, User: sailor, Kind: usercontext.KindSessionSummary, Content: "Bosun, three seasons.", Replaces: ids[0]})
@@ -28,10 +28,10 @@ func TestItemsComeBackInTheOrderAskedForReplacedOrNot(t *testing.T) {
 }
 
 func TestItemsRefusesAnIDOutsideTheUsersItemsInTheWorkspace(t *testing.T) {
-	svc, store, ids := itemsOf(usercontext.KindProfile, "Likes the night watch.")
+	svc, store, ids := itemsOf(usercontext.KindSessionSummary, "Likes the night watch.")
 	add := func(ws, user uuid.UUID, content string) uuid.UUID {
 		id := uuid.NewV7()
-		store.Add(usercontext.Item{ID: id, Workspace: ws, User: user, Kind: usercontext.KindProfile, Content: content})
+		store.Add(usercontext.Item{ID: id, Workspace: ws, User: user, Kind: usercontext.KindSessionSummary, Content: content})
 		return id
 	}
 	tests := map[string]uuid.UUID{

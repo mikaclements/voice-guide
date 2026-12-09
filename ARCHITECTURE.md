@@ -35,7 +35,6 @@ Included:
 - Starting and ending sessions.
 - Speaking and interrupting.
 - Reading past sessions back, for the product's server.
-- Seeing and correcting what voice-guide knows about the user.
 - Switching agents and being known.
 - Per-stage timing.
 - Publishing an agent through the API: a product's server sends the agent's file with a key that may publish, and it is checked and saved as the agent's next version.
@@ -52,6 +51,7 @@ Excluded for now, where it grows next:
 - Logins.
 - An agent builder, for members to create agents.
 - Sharing context with another workspace.
+- Seeing, correcting and deleting what voice-guide knows about the user.
 
 Further out, when measurements call for them:
 - A different store for turns.
@@ -186,7 +186,7 @@ sequenceDiagram
 
 ## 10. User context
 
-User context loads only the kinds of context an agent declares, in the order the agent lists them and newest first, as whole items up to a limit. What a workspace learns about a user stays in that workspace unless the user shares it. Nothing it holds is edited: a corrected summary is saved beside the old one and replaces it, so a conversation already running can tell its copy is out of date.
+User context loads only the kinds of context an agent declares, in the order the agent lists them and newest first, as whole items up to a limit. What a workspace learns about a user stays in that workspace unless the user shares it. It holds one kind, past-session summaries. Nothing it holds is edited: a correction, which comes with seeing and correcting it, is saved beside the old item and replaces it; a conversation already running keeps what it loaded.
 
 ## 11. History
 

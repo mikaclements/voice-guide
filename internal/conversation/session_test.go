@@ -27,7 +27,6 @@ const contextLimit = 1000
 // What user context holds about the user in these tests.
 var (
 	summary = usercontext.Item{ID: uuid.MustParse("01a1de8a-0000-7000-8000-0000000000d1"), Workspace: workspace, User: user, Kind: "session_summary", Content: "Deckhand, two seasons.", Agent: keeperID, Session: uuid.MustParse("01a1de8a-0000-7000-8000-0000000000e1")}
-	profile = usercontext.Item{ID: uuid.MustParse("01a1de8a-0000-7000-8000-0000000000d2"), Workspace: workspace, User: user, Kind: "profile", Content: "Likes the night watch."}
 )
 
 // countingItems is user context's fake store, counting the reads that reach
@@ -53,7 +52,7 @@ func (c *countingItems) ByID(ctx context.Context, ws, u uuid.UUID, ids []uuid.UU
 }
 
 // serviceOverFakes is the service over fake stores, with user context holding
-// a summary of the user's last session and their profile, and two agents published in the workspace,
+// a summary of the user's last session with the lighthouse keeper, and two agents published in the workspace,
 // the lighthouse keeper and the ferry captain.
 type serviceOverFakes struct {
 	svc      *conversation.Service
@@ -75,7 +74,6 @@ func newServiceWithLimit(t *testing.T, limit int) serviceOverFakes {
 	sessions := sessionsfake.New()
 	h := serviceOverFakes{agents: agentsfake.New(), sessions: sessions, turns: sessionsfake.NewTurnsFor(sessions), model: &modelfake.Model{Pieces: replyPieces}, items: &countingItems{Items: itemsfake.New()}}
 	h.items.Add(summary)
-	h.items.Add(profile)
 	h.publish(t, agents.Agent{ID: keeperID, Name: "Lighthouse keeper", Persona: "You answer every call from the sea."})
 	h.publish(t, agents.Agent{ID: captainID, Name: "Ferry captain", Persona: "You know every crossing by heart."})
 	h.settings = conversation.Settings{UserContextChars: limit, SessionContextChars: limit, CarriedChars: limit, ScreenInputChars: limit, WordsChars: limit, TurnDeadline: time.Minute, Model: "claude-test", SessionIdle: sessionIdle}
@@ -214,21 +212,23 @@ func TestReusingARequestIDForAnotherAgentIsRefused(t *testing.T) {
 
 func TestAStartLoadsWhatTheAgentsVersionReadsAndRecordsIt(t *testing.T) {
 	h := newServiceOverFakes(t)
-	h.publish(t, agents.Agent{ID: keeperID, Name: "Lighthouse keeper", Reads: []string{"session_summary", "profile"}, Persona: "You read every log."})
+	h.publish(t, agents.Agent{ID: keeperID, Name: "Lighthouse keeper", Reads: []string{"session_summary"}, Persona: "You read every log."})
 
 	s, _ := h.start(t, caller, keeperID, uuid.NewV7())
-	if !slices.Equal(s.ContextItems, []uuid.UUID{summary.ID, profile.ID}) || h.items.reads != 1 {
-		t.Errorf("session's items = %v after %d reads, want the summary's and the profile's IDs in the version's order, from one read", s.ContextItems, h.items.reads)
+	if !slices.Equal(s.ContextItems, []uuid.UUID{summary.ID}) || h.items.reads != 1 {
+		t.Errorf("session's items = %v after %d reads, want the summary's ID, from one read", s.ContextItems, h.items.reads)
 	}
 }
 
 func TestAStartLoadsOnlyWhatFitsTheUserContextLimit(t *testing.T) {
-	// The summary and the profile have 22 characters each, so only the first in the version's order fits.
+	// Two summaries of 22 characters each, so only the newest fits.
 	h := newServiceWithLimit(t, 30)
-	h.publish(t, agents.Agent{ID: keeperID, Name: "Lighthouse keeper", Reads: []string{"profile", "session_summary"}, Persona: "You read every log."})
+	newer := usercontext.Item{ID: uuid.NewV7(), Workspace: workspace, User: user, Kind: "session_summary", Content: "Likes the night watch.", Agent: keeperID, Session: uuid.NewV7()}
+	h.items.Add(newer)
+	h.publish(t, agents.Agent{ID: keeperID, Name: "Lighthouse keeper", Reads: []string{"session_summary"}, Persona: "You read every log."})
 
-	if s, _ := h.start(t, caller, keeperID, uuid.NewV7()); !slices.Equal(s.ContextItems, []uuid.UUID{profile.ID}) {
-		t.Errorf("session's items = %v, want only the profile's ID", s.ContextItems)
+	if s, _ := h.start(t, caller, keeperID, uuid.NewV7()); !slices.Equal(s.ContextItems, []uuid.UUID{newer.ID}) {
+		t.Errorf("session's items = %v, want only the newer summary's ID", s.ContextItems)
 	}
 }
 
@@ -237,7 +237,7 @@ func TestARepeatStartKeepsWhatTheFirstStartLoaded(t *testing.T) {
 	h.publish(t, agents.Agent{ID: keeperID, Name: "Lighthouse keeper", Reads: []string{"session_summary"}, Persona: "You read every log."})
 	request := uuid.NewV7()
 	first, _ := h.start(t, caller, keeperID, request)
-	h.publish(t, agents.Agent{ID: keeperID, Name: "Lighthouse keeper", Reads: []string{"profile"}, Persona: "You read every log."})
+	h.publish(t, agents.Agent{ID: keeperID, Name: "Lighthouse keeper", Persona: "You read every log."})
 
 	again, _ := h.start(t, caller, keeperID, request)
 	if again.AgentVersion != first.AgentVersion || !slices.Equal(again.ContextItems, []uuid.UUID{summary.ID}) {

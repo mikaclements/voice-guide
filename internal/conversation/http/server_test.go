@@ -53,7 +53,7 @@ func newFixtureStore(t *testing.T) agents.Versions {
 	t.Helper()
 	store := fake.New()
 	if _, err := agents.Publish(context.Background(), store, workspace, []agents.Agent{
-		{ID: keeperID, Name: "Lighthouse keeper", Description: "Talks ships through the fog.", Reads: []string{"profile"}, Persona: "secret persona"},
+		{ID: keeperID, Name: "Lighthouse keeper", Description: "Talks ships through the fog.", Reads: []string{"session_summary"}, Persona: "secret persona"},
 		{ID: captainID, Name: "Ferry captain", Persona: "secret persona"},
 	}); err != nil {
 		t.Fatalf("Publish: %v", err)

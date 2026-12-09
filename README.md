@@ -478,7 +478,7 @@ These settings take effect only with `scripts/run.sh`, which passes `.env` on to
 The agent itself is tuned in its file, `agents/mock-interviewer.md`. A settings block comes first:
 - `id`, `name` and `description`: which agent it is; a product's server names it by `id` when it starts a session;
 - `opens`: who speaks first, `agent` or `user`;
-- `reads`: what the agent may know about the user from earlier sessions;
+- `reads`: what the agent may know about the user from earlier sessions: `[session_summary]` for its own summaries of them, or left out;
 - `session_context`: the documents the product must send at the start, by name;
 - `summary`: how the agent sums up a session for next time, as a string, or as a mapping that adds its own model and a schema (below);
 - `model`: the model that answers its turns, and writes its summary unless the summary names its own, the server's `VOICE_MODEL` unless set;
