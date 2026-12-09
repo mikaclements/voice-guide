@@ -30,16 +30,18 @@ function useTab(): Tab {
 export function Tabs({ tab }: { tab: Tab }) {
   const current = (t: Tab) => (t === tab ? "page" : undefined);
   return (
-    <header>
-      <h1>voice-guide</h1>
-      <nav className="tabs">
-        <a href="#test" aria-current={current("test")}>
-          Test
-        </a>
-        <a href="#agents" aria-current={current("agents")}>
-          Agents
-        </a>
-      </nav>
+    <header className="top">
+      <div className="top-inner">
+        <h1>voice-guide</h1>
+        <nav className="tabs">
+          <a href="#test" aria-current={current("test")}>
+            Test
+          </a>
+          <a href="#agents" aria-current={current("agents")}>
+            Agents
+          </a>
+        </nav>
+      </div>
     </header>
   );
 }
@@ -56,6 +58,8 @@ export function App() {
   const [shown, setShown] = useState<Shown>();
   const [words, setWords] = useState("");
   const [starting, setStarting] = useState(false);
+  // Whether the agents are being listed, so an empty list reads as loading, not as none.
+  const [listing, setListing] = useState(true);
   // What listing the agents or a start failed with; the session's own notes are in shown.
   const [error, setError] = useState("");
   // Why the display may turn off during the session, when it may.
@@ -67,13 +71,16 @@ export function App() {
 
   // Listed again after an agent is published, which may add one or change what it asks for.
   const loadAgents = useCallback(() => {
-    listAgents().then(
-      (list) => {
-        setAgents(list);
-        setAgentId((id) => id || list[0]?.id || "");
-      },
-      (e: unknown) => setError(message(e)),
-    );
+    setListing(true);
+    listAgents()
+      .then(
+        (list) => {
+          setAgents(list);
+          setAgentId((id) => id || list[0]?.id || "");
+        },
+        (e: unknown) => setError(message(e)),
+      )
+      .finally(() => setListing(false));
   }, []);
   useEffect(loadAgents, [loadAgents]);
   // The display stays on from the session's first show, and each change it shows after keeps it on
@@ -133,9 +140,9 @@ export function App() {
       <Tabs tab={tab} />
       <div hidden={tab !== "test"}>
         <SessionsPanel
-          {...{ agents, agentId }}
+          {...{ agents, agentId, listing, starting }}
           onAgent={setAgentId}
-          started={Boolean(session)}
+          session={!session ? "none" : shown?.over ? "over" : "live"}
           busy={starting || Boolean(shown?.busy)}
           start={start}
           error={error}

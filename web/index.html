@@ -3,66 +3,185 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- The page is drawn light only, so a browser extension that darkens pages leaves it as drawn. -->
+    <meta name="color-scheme" content="light" />
+    <meta name="darkreader-lock" />
     <title>voice-guide</title>
     <style>
-      body { font: 16px/1.5 system-ui, sans-serif; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; color: #222; }
+      /* The page's look: light only, one accent, rounded surfaces on a soft grey background. Rules for
+         the same element run from the least specific to the most, so each one's place says what it
+         overrides. */
+      :root {
+        color-scheme: light;
+        --bg: #f4f5f7;
+        --surface: #fff;
+        --subtle: #f0f2f5;
+        --line: #e3e6eb;
+        --text: #171b24;
+        --muted: #5d6676;
+        --accent: #4f46e5;
+        --accent-strong: #4338ca;
+        --accent-soft: #eef0ff;
+        --danger: #c4320a;
+        --danger-line: #f6cfc4;
+        --danger-soft: #fff4f0;
+        --good: #067647;
+        --good-soft: #ecfdf3;
+        --wait: #b54708;
+        --wait-soft: #fffaeb;
+        --radius-sm: 10px;
+        --radius: 14px;
+        --radius-lg: 20px;
+        --shadow: 0 1px 2px rgb(16 24 40 / 5%), 0 8px 24px -12px rgb(16 24 40 / 12%);
+        --ease: 160ms cubic-bezier(0.2, 0, 0, 1);
+        /* A button's height, and the size of what is typed in a field. */
+        --control: 2.25rem;
+        --field-font: 1em;
+        /* The header's height, so a session's panel fills the screen below it on a phone. */
+        --top: 3.5rem;
+        font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+        color: var(--text);
+        background: var(--bg);
+      }
+      /* On a touch screen: buttons big enough for a finger, and 16px at least in a field, below which
+         the browser zooms in on the field being typed in. */
+      @media (pointer: coarse) {
+        :root { --control: 2.75rem; --field-font: 16px; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        :root { --ease: 0s; }
+      }
+      body { margin: 0; }
+      :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+      button {
+        font: inherit; font-weight: 550; color: var(--text); background: var(--surface);
+        border: 1px solid var(--line); border-radius: 999px; padding: 0.45rem 1rem; min-height: var(--control);
+        cursor: pointer; transition: background var(--ease), border-color var(--ease), box-shadow var(--ease), transform var(--ease);
+      }
+      button:disabled { opacity: 0.5; cursor: default; }
+      button.primary { color: #fff; background: var(--accent); border-color: transparent; box-shadow: 0 1px 2px rgb(79 70 229 / 30%); }
+      button.danger { color: var(--danger); border-color: var(--danger-line); }
+      button.quiet { color: var(--muted); background: transparent; border-color: transparent; }
+      .test-layout button { white-space: nowrap; }
+      button:active:not(:disabled) { transform: scale(0.97); }
+
+      input::placeholder, textarea::placeholder { color: #8a93a3; }
+      input:not([type="checkbox"], [type="radio"]), select, textarea {
+        font: inherit; font-size: var(--field-font); color: var(--text); background: var(--surface); border: 1px solid var(--line);
+        border-radius: var(--radius-sm); padding: 0.5rem 0.75rem; box-sizing: border-box;
+        transition: border-color var(--ease), box-shadow var(--ease), background var(--ease);
+      }
+      select {
+        appearance: none; padding-right: 2.25rem; cursor: pointer;
+        background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5' fill='none' stroke='%235d6676' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 0.8rem center;
+      }
+      textarea { resize: vertical; line-height: 1.45; }
+      input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgb(79 70 229 / 15%); }
+
+      .meta { color: var(--muted); font-size: 0.85rem; }
+      .hint { color: var(--muted); font-size: 0.85rem; }
+      .error { background: var(--danger-soft); color: #b42318; border-radius: var(--radius-sm); padding: 0.6rem 0.85rem; font-size: 0.875rem; white-space: pre-wrap; }
+      .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow); }
+
+      /* The header: the title and the two tabs as one rounded switch. */
+      header.top { position: sticky; top: 0; z-index: 10; background: rgb(244 245 247 / 85%); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+      .top-inner { max-width: 90rem; height: var(--top); margin: 0 auto; padding: 0 1.5rem; box-sizing: border-box; display: flex; align-items: center; gap: 1.25rem; }
+      .top h1 { font-size: 1.05rem; font-weight: 650; letter-spacing: -0.01em; margin: 0; }
+      .tabs { display: flex; gap: 0.15rem; padding: 0.2rem; background: #e8eaee; border-radius: 999px; }
+      .tabs a { padding: 0.3rem 0.95rem; border-radius: 999px; color: var(--muted); font-weight: 550; text-decoration: none; transition: background var(--ease), color var(--ease); }
+      .tabs a[aria-current="page"] { color: var(--text); background: var(--surface); box-shadow: 0 1px 3px rgb(16 24 40 / 12%); }
+
+      /* The Agents tab: one column, lined up with the header at any width; on a wide screen the tab
+         scrolls on its own, its scroll bar at the window's edge. */
+      .agents { padding: 0.5rem max(1.5rem, calc((100% - 90rem) / 2 + 1.5rem)) 1.5rem; }
+      .agents > * { max-width: 44rem; }
       .row { display: flex; gap: 0.5rem; margin: 1rem 0; }
-      .row > input, .row > select { flex: 1; font: inherit; padding: 0.4rem; }
-      button { font: inherit; padding: 0.4rem 1rem; }
-      .error { background: #fde8e8; border: 1px solid #e0a0a0; padding: 0.5rem 0.75rem; white-space: pre-wrap; }
-      .turn { margin: 0.75rem 0; white-space: pre-wrap; }
-      .who { font-weight: 600; margin-right: 0.5rem; }
-      .meta { color: #777; font-size: 0.85rem; }
-      header { display: flex; align-items: baseline; gap: 2rem; border-bottom: 1px solid #ddd; margin-bottom: 1.5rem; }
-      header h1 { font-size: 1.25rem; margin: 0; }
-      .tabs { display: flex; gap: 0.25rem; }
-      .tabs a { padding: 0.75rem 1rem; color: #666; text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
-      .tabs a[aria-current="page"] { color: #222; border-bottom-color: #222; font-weight: 600; }
+      .row > input, .row > select { flex: 1; }
       .fields { display: grid; grid-template-columns: 8rem 1fr; gap: 0.6rem 1rem; align-items: baseline; border: 0; padding: 0; margin: 1rem 0; }
-      .fields > label, .fields .group > label { color: #555; font-size: 0.9rem; }
-      .fields input, .fields textarea, .fields select { font: inherit; padding: 0.4rem; width: 100%; box-sizing: border-box; }
-      .fields .group { grid-column: 1 / -1; display: grid; grid-template-columns: 7rem 1fr; gap: inherit; align-items: baseline; border: 1px solid #ddd; padding: 0.5rem 1rem 1rem; margin: 0; }
+      .fields > label, .fields .group > label { color: var(--muted); font-size: 0.9rem; }
+      .fields input, .fields textarea, .fields select { width: 100%; }
+      .fields .group { grid-column: 1 / -1; display: grid; grid-template-columns: 7rem 1fr; gap: inherit; align-items: baseline; border: 1px solid var(--line); border-radius: var(--radius); padding: 0.5rem 1rem 1rem; margin: 0; }
       .fields .wide { grid-column: 1 / -1; }
       .fields .code { font: 0.85rem/1.4 ui-monospace, monospace; }
-      .fields .label { color: #555; font-size: 0.9rem; }
+      .fields .label { color: var(--muted); font-size: 0.9rem; }
       .fields .choices { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
       .fields .choices input { width: auto; margin-right: 0.3rem; }
       .fields .model { display: flex; gap: 0.5rem; }
-      .past { border: 1px solid #ddd; border-radius: 4px; padding: 0.75rem 1rem; margin: 0.75rem 0; }
-      .past .meta { display: block; }
-      .past .summary { margin-top: 0.5rem; white-space: pre-wrap; }
-      /* The conversation: a box of its own, the session's controls at its top, the transcript
-         scrolling between and the box to type in at its bottom. min(60svh, 36rem): 36rem holds the
-         controls, the box to type in and about seventeen transcript lines, the last few exchanges;
-         60% of the screen leaves the context in sight below it on a phone, measured with the
-         browser's toolbar shown, so the box doesn't resize as the toolbar comes and goes. */
-      .conversation { display: flex; flex-direction: column; height: min(60svh, 36rem); box-sizing: border-box; border: 1px solid #ddd; border-radius: 4px; padding: 0 1rem; margin-bottom: 1.5rem; }
-      .conversation-top { border-bottom: 1px solid #eee; }
+
+      /* The Test tab: the start form and the past sessions beside the conversation; on a phone, the
+         conversation shows only once there is a session, and they follow it. */
+      .test-layout { display: flex; flex-direction: column; gap: 1rem; padding: 0.75rem; }
+      .test-layout h2 { font-size: 0.95rem; font-weight: 650; margin: 0; }
+      .test-layout p { margin: 0; }
+      .setup { display: flex; flex-direction: column; gap: 1rem; }
+      .field { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; }
+      .field > .label { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+      .label .hint { font-weight: 400; font-size: inherit; }
+      .start { display: flex; flex-direction: column; gap: 1rem; padding: 1.25rem; }
+      .start .agent-note { margin-top: -0.6rem; }
+      .start > [type="submit"] { min-height: 2.75rem; }
+      .settings { border: 1px solid var(--line); border-radius: var(--radius); }
+      .settings > summary { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0.1rem 0.75rem; padding: 0.6rem 0.9rem; cursor: pointer; list-style: none; font-weight: 550; border-radius: var(--radius); transition: background var(--ease); }
+      .settings > summary::-webkit-details-marker { display: none; }
+      .settings > summary::after { content: ""; grid-area: 1 / 2; width: 0.45rem; height: 0.45rem; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg) translateY(-2px); transition: transform var(--ease); }
+      .settings[open] > summary::after { transform: rotate(225deg) translateY(-2px); }
+      /* What the settings are set to, beneath their name while they are folded. */
+      .settings > summary .hint { grid-area: 2 / 1 / 3 / 3; font-weight: 400; font-size: 0.8rem; overflow-wrap: anywhere; }
+      .settings[open] > summary .hint { display: none; }
+      .settings-body { display: flex; flex-direction: column; gap: 0.9rem; padding: 0.4rem 0.9rem 0.9rem; }
+      .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+
+      .past-sessions { display: flex; flex-direction: column; gap: 0.5rem; padding: 1rem 1.25rem 0.75rem; }
+      .card-head { display: flex; align-items: center; justify-content: space-between; }
+      .past { padding: 0.65rem 0; border-top: 1px solid var(--line); }
+      .past .who { font-weight: 600; margin-right: 0.5rem; }
+      .past .meta { display: block; font-size: 0.8rem; }
+      .past .summary { margin-top: 0.35rem; color: var(--muted); font-size: 0.875rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+      /* The conversation: the session's controls and notes at its top, the transcript scrolling
+         between, kept at its newest line, and the box to type in at its foot. */
+      .conversation { display: flex; flex-direction: column; min-height: 0; overflow: hidden; box-sizing: border-box; padding: 0 1.25rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow); scroll-margin-top: calc(var(--top) + 0.75rem); }
+      /* Up to 40% of the panel, scrolling past that, so notes leave the transcript room on a phone
+         held sideways. */
+      .conversation-top { flex-shrink: 0; max-height: 40%; overflow-y: auto; border-bottom: 1px solid var(--line); }
       .conversation-top:empty { display: none; }
-      /* Up to 40% of the box, so a note or two leave the transcript room on a phone held sideways. */
-      .conversation-top { max-height: 40%; overflow-y: auto; }
       .conversation-top > p { margin: 0.5rem 0; }
-      .conversation .controls { align-items: center; margin: 0.75rem 0; }
-      .conversation .controls .meta { flex: 1; }
+      .controls { align-items: center; margin: 0.75rem 0; }
+      .controls .meta { flex: 1; }
       .transcript { flex: 1; min-height: 0; position: relative; }
-      .transcript .lines { height: 100%; overflow-y: auto; }
-      .latest { position: absolute; bottom: 0.5rem; left: 50%; transform: translateX(-50%); font-size: 0.85rem; padding: 0.25rem 0.75rem; background: #fff; border: 1px solid #ccc; border-radius: 1rem; box-shadow: 0 1px 4px rgb(0 0 0 / 15%); }
-      .conversation > form.row { border-top: 1px solid #eee; margin: 0; padding: 0.75rem 0; }
-      /* From 60rem, the context and the conversation sit side by side under the header, the context
-         scrolling on its own: at 60rem the context keeps about 22rem, room for the form, and the
-         conversation about 34rem, a line of about 70 characters. Narrower, as on a phone, the
-         conversation comes first and the context follows. The page widens to 90rem, two of the
-         single column's 44rem and the gap; the Agents tab keeps one. */
-      @media (min-width: 60rem) {
-        body { max-width: 90rem; margin: 0 auto; }
-        main { display: flex; flex-direction: column; height: 100dvh; padding-top: 2rem; box-sizing: border-box; }
+      .lines { height: 100%; overflow-y: auto; }
+      .turn { margin: 0.75rem 0; white-space: pre-wrap; }
+      .turn .who { font-weight: 600; margin-right: 0.5rem; }
+      .latest { position: absolute; bottom: 0.75rem; left: 50%; transform: translateX(-50%); font-size: 0.85rem; padding: 0.3rem 0.9rem; min-height: 0; box-shadow: 0 4px 14px rgb(16 24 40 / 15%); }
+      .latest:active:not(:disabled) { transform: translateX(-50%) scale(0.97); }
+      .conversation > form.row { flex-shrink: 0; margin: 0; padding: 0.75rem 0; border-top: 1px solid var(--line); }
+
+      /* From 60rem, the start form and the past sessions in a column of their own beside the
+         conversation, each scrolling on its own: 22rem holds the form's two settings side by side, and
+         at 60rem leaves the conversation about 34rem, a line of about 70 characters. The Test tab widens
+         to 90rem. */
+      @media (width >= 60rem) {
+        main { display: flex; flex-direction: column; height: 100dvh; }
         main > div { flex: 1; min-height: 0; overflow-y: auto; }
-        /* Two to three: the conversation is what is watched during a session, the context is read
-           before and after it. */
-        .columns { display: grid; grid-template-columns: 2fr 3fr; grid-template-rows: minmax(0, 1fr); gap: 2rem; height: 100%; }
-        .context { grid-area: 1 / 1; overflow-y: auto; padding: 0 0.5rem 1rem 0.25rem; }
-        .conversation { grid-area: 1 / 2; margin-top: 1rem; }
-        .agents > * { max-width: 44rem; }
+        .test-layout { height: 100%; max-width: 90rem; margin: 0 auto; box-sizing: border-box; padding: 1.5rem; display: grid; grid-template-columns: 22rem minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 1.5rem; }
+        .setup { grid-area: 1 / 1; overflow-y: auto; margin: -0.25rem; padding: 0.25rem 0.25rem 1rem; }
+        .conversation { grid-area: 1 / 2; }
+      }
+      /* Narrower, as on a phone: one column, and a session's conversation fills the screen below the
+         header, the start form and the past sessions after it. */
+      @media (width < 60rem) {
+        .top-inner { padding: 0 0.75rem; }
+        .conversation { height: calc(100svh - var(--top) - 1.5rem); min-height: 22rem; }
+        .test-layout[data-session="none"] .conversation { display: none; }
+      }
+      /* Hover effects only where a pointer hovers: on a touch screen they would stick after a tap. */
+      @media (hover: hover) {
+        button:hover:not(:disabled) { background: var(--subtle); }
+        button.primary:hover:not(:disabled) { background: var(--accent-strong); }
+        button.danger:hover:not(:disabled) { background: var(--danger-soft); }
+        .tabs a:hover { color: var(--text); }
+        .settings > summary:hover { background: var(--subtle); }
       }
     </style>
   </head>

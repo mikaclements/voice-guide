@@ -119,11 +119,11 @@ test("both tabs are drawn, the one the hash doesn't name hidden, so a session an
       Reflect.deleteProperty(globalThis, "window");
     }
   };
-  // The Test tab opens with its columns, the conversation first, the Agents tab with its section.
+  // The Test tab opens with its layout, the conversation first, the Agents tab with its section.
   const panels = (html: string) =>
     [
       ...html.matchAll(
-        /<div( hidden="")?>(<div class="columns"><section class="conversation" aria-label="Conversation">)|<div( hidden="")? class="agents"><section>/g,
+        /<div( hidden="")?>(<div class="test-layout" data-session="none"><section class="conversation" aria-label="Conversation">)|<div( hidden="")? class="agents"><section>/g,
       ),
     ].map((m) =>
       m[2] ? ["test", m[1] ? "hidden" : "shown"] : ["agents", m[3] ? "hidden" : "shown"],
