@@ -32,6 +32,22 @@ func TestAStartContinuingAnotherAgentsSessionIs422OfItsOwnType(t *testing.T) {
 	assertProblemType(t, f.startContinuing(captainID, "aiko-42", `"`+keepers.ID+`"`), nethttp.StatusUnprocessableEntity, "/v1/problems/continues-other-agent")
 }
 
+func TestAStartContinuingASessionContinuedAlreadyIs409NamingTheSessionThatContinuedIt(t *testing.T) {
+	f := newProductFixture(t)
+	_, first := f.start(t, "aiko-42", uuid.NewV7())
+	second := decode[startReply](t, f.startContinuing(keeperID, "aiko-42", `"`+first.ID+`"`))
+
+	rec := f.startContinuing(keeperID, "aiko-42", `"`+first.ID+`"`)
+	if got := decode[struct {
+		Type        string `json:"type"`
+		Status      int    `json:"status"`
+		ContinuedBy string `json:"continued_by"`
+	}](t, rec); rec.Code != nethttp.StatusConflict || rec.Header().Get("Content-Type") != "application/problem+json" ||
+		got.Type != "/v1/problems/continued-already" || got.Status != nethttp.StatusConflict || got.ContinuedBy != second.ID {
+		t.Errorf("continuing it again: %d %+v; want a 409 problem of type continued-already naming %s", rec.Code, got, second.ID)
+	}
+}
+
 func TestAStartContinuingASessionOutOfReachIsNotFoundOfItsOwnType(t *testing.T) {
 	f := newProductFixture(t)
 	_, theirs := f.start(t, "ben-7", uuid.NewV7())

@@ -112,6 +112,17 @@ var ErrContinuesOtherAgent = errors.New("the session to continue is another agen
 // has continued: a session is continued once. Nothing was saved.
 var ErrContinuedAlready = errors.New("the session has been continued already")
 
+// ContinuedAlreadyError is ErrContinuedAlready naming the session that
+// continued the one named, By, so a product with a stale list can continue
+// the conversation from its newest session.
+type ContinuedAlreadyError struct{ By uuid.UUID }
+
+func (e *ContinuedAlreadyError) Error() string {
+	return ErrContinuedAlready.Error() + ", by session " + e.By.String()
+}
+
+func (e *ContinuedAlreadyError) Unwrap() error { return ErrContinuedAlready }
+
 // ErrNoSuchAgent reports an agent the caller can't start a session with:
 // unknown or another workspace's. Both look alike, so a caller learns nothing
 // about agents outside its workspace.
@@ -136,9 +147,9 @@ type Sessions interface {
 	// unless a start that committed meanwhile added it, whose user the session
 	// is then for. A new session ends, in the same write and as End does, every
 	// other live session of its user with its agent in the workspace, those a
-	// start committed meanwhile included; a repeat ends nothing. It returns
-	// ErrContinuedAlready, saving nothing, when another session continues
-	// s.Continues.
+	// start committed meanwhile included; a repeat ends nothing. It returns a
+	// *ContinuedAlreadyError naming the session that continues s.Continues,
+	// saving nothing, when there is one.
 	Start(ctx context.Context, s Session, requestID uuid.UUID, reference string) (Session, bool, error)
 	// Unsummarized returns the IDs of the user's sessions with agent in the
 	// workspace that are live or whose summary is still pending, in the order

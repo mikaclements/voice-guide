@@ -83,7 +83,7 @@ func (st *Sessions) Start(ctx context.Context, s conversation.Session, requestID
 		ConversationID:    s.ConversationID, ContinuesSessionID: nullable(s.Continues),
 	})
 	if pgErr := new(pgconn.PgError); errors.As(err, &pgErr) && pgErr.ConstraintName == "sessions_continues" {
-		return conversation.Session{}, false, conversation.ErrContinuedAlready
+		return conversation.Session{}, false, st.continuedAlready(ctx, tx, s)
 	}
 	isNew := err == nil
 	got := db.SessionForRequestRow(added)
@@ -105,6 +105,20 @@ func (st *Sessions) Start(ctx context.Context, s conversation.Session, requestID
 	}
 	started, err := sessionFrom(got)
 	return started, isNew, err
+}
+
+// continuedAlready names the session that continued s.Continues, once the start that continued it
+// has committed, which the unique index waited for. The refused transaction is rolled back first,
+// so reading needs no second connection held.
+func (st *Sessions) continuedAlready(ctx context.Context, tx pgx.Tx, s conversation.Session) error {
+	if err := tx.Rollback(ctx); err != nil {
+		return fmt.Errorf("roll back the refused start: %w", err)
+	}
+	by, err := db.New(st.pool).SessionContinuing(ctx, db.SessionContinuingParams{WorkspaceID: s.Workspace, Continued: s.Continues})
+	if err != nil {
+		return fmt.Errorf("read the session that continued %s: %w", s.Continues, err)
+	}
+	return &conversation.ContinuedAlreadyError{By: by}
 }
 
 // endOthers ends the user's other live sessions with the new session's agent, each as End does,

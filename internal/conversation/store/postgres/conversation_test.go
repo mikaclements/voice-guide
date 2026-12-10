@@ -52,12 +52,14 @@ func TestTwoContinuesOfOneSessionAtOnceLeaveOneTheOtherRefusedAsContinuedAlready
 	wg.Wait()
 
 	var continues int
-	if err := pool.QueryRow(context.Background(), "SELECT count(*) FROM sessions WHERE continues_session_id = $1", first.ID).Scan(&continues); err != nil {
-		t.Fatalf("count the continues: %v", err)
+	var won string
+	if err := pool.QueryRow(context.Background(), "SELECT count(*), max(id::text) FROM sessions WHERE continues_session_id = $1", first.ID).Scan(&continues, &won); err != nil {
+		t.Fatalf("read the continues: %v", err)
 	}
 	refused := slices.IndexFunc(errs, func(err error) bool { return errors.Is(err, conversation.ErrContinuedAlready) })
-	if continues != 1 || refused < 0 || errs[1-refused] != nil {
-		t.Errorf("%d sessions continue the first, starts = %v; want one saved and the other ErrContinuedAlready", continues, errs)
+	continued := new(conversation.ContinuedAlreadyError)
+	if continues != 1 || refused < 0 || errs[1-refused] != nil || !errors.As(errs[refused], &continued) || continued.By.String() != won {
+		t.Errorf("%d sessions continue the first, starts = %v; want one saved, %s, and the other refused naming it", continues, errs, won)
 	}
 }
 

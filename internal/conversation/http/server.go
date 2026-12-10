@@ -159,6 +159,7 @@ func (s *server) startSession(w http.ResponseWriter, r *http.Request, c access.C
 	}
 	started, isNew, err := s.svc.StartSession(r.Context(), c, req)
 	var mismatch *conversation.SessionContextMismatchError
+	var continued *conversation.ContinuedAlreadyError
 	switch {
 	case errors.Is(err, conversation.ErrUserReference):
 		s.api.Problem(w, r, http.StatusBadRequest, err.Error())
@@ -182,6 +183,12 @@ func (s *server) startSession(w http.ResponseWriter, r *http.Request, c access.C
 		return
 	case errors.Is(err, conversation.ErrContinuesOtherAgent):
 		s.api.TypedProblem(w, r, http.StatusUnprocessableEntity, continuesOtherAgent, "Session to continue is another agent's", err.Error())
+		return
+	case errors.As(err, &continued):
+		s.api.Reply(w, r, http.StatusConflict, "application/problem+json", continuedAlreadyJSON{
+			Type: continuedAlready, Title: "Session continued already", Status: http.StatusConflict,
+			Detail: "only a conversation's newest session can be continued", ContinuedBy: continued.By,
+		})
 		return
 	case errors.As(err, &mismatch):
 		s.api.TypedProblem(w, r, http.StatusUnprocessableEntity, sessionContextMismatch, "Session context doesn't match the agent", mismatch.Error())
@@ -252,6 +259,17 @@ func (s *server) endSession(w http.ResponseWriter, r *http.Request, c access.Cal
 	s.api.Reply(w, r, http.StatusOK, "application/json", s.sessionReply(ended))
 }
 
+// continuedAlreadyJSON is the problem details for a session continued already,
+// with the session that continued it as an extension member, as RFC 9457
+// allows, so a product with a stale list continues that one instead.
+type continuedAlreadyJSON struct {
+	Type        string    `json:"type"`
+	Title       string    `json:"title"`
+	Status      int       `json:"status"`
+	Detail      string    `json:"detail"`
+	ContinuedBy uuid.UUID `json:"continued_by"`
+}
+
 // The problem types, for errors a client must tell apart from another with
 // the same status. A client compares the type as sent; resolved against the
 // API's address, each names where its documentation is to be served.
@@ -265,6 +283,8 @@ const (
 	continuesUnknown = "/v1/problems/continues-unknown"
 	// A session to continue that is another agent's, told apart from the other 422s of a start.
 	continuesOtherAgent = "/v1/problems/continues-other-agent"
+	// A session another start continued first, told apart from the 409s of a session's turns.
+	continuedAlready = "/v1/problems/continued-already"
 	// A repeat of a turn, told apart from the 409 for another turn in flight, which a client
 	// may send again once that turn ends.
 	turnRepeated = "/v1/problems/turn-repeated"

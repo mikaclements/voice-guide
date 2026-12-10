@@ -643,6 +643,23 @@ func (q *Queries) SessionByID(ctx context.Context, arg SessionByIDParams) (Sessi
 	return i, err
 }
 
+const sessionContinuing = `-- name: SessionContinuing :one
+SELECT id FROM sessions WHERE workspace_id = $1 AND continues_session_id = $2::uuid
+`
+
+type SessionContinuingParams struct {
+	WorkspaceID uuid.UUID
+	Continued   uuid.UUID
+}
+
+// The session that continued a session, read once a continue of it is refused.
+func (q *Queries) SessionContinuing(ctx context.Context, arg SessionContinuingParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, sessionContinuing, arg.WorkspaceID, arg.Continued)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const sessionEnded = `-- name: SessionEnded :one
 SELECT (ended_at IS NOT NULL)::boolean AS ended FROM sessions WHERE workspace_id = $1 AND id = $2
 `

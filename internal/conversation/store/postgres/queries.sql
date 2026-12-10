@@ -29,6 +29,10 @@ ON CONFLICT (workspace_id, user_id, request_id) DO NOTHING
 RETURNING id, workspace_id, user_id, agent_id, agent_version, context_item_ids, session_context, voice, speed, started_at, ended_at, summary_status, summary_data, carried_session_ids,
           conversation_id, continues_session_id;
 
+-- The session that continued a session, read once a continue of it is refused.
+-- name: SessionContinuing :one
+SELECT id FROM sessions WHERE workspace_id = @workspace_id AND continues_session_id = @continued::uuid;
+
 -- Starts for one user and agent take turns, until each commits, so a start always sees, and ends,
 -- the session one before it saved, and two at once leave one session live.
 -- name: LockStarts :exec

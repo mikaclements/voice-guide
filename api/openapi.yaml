@@ -253,6 +253,24 @@ paths:
                     type: /v1/problems/continues-unknown
                     title: Unknown session to continue
                     status: 404
+        "409":
+          description: The session named in `continues` was continued already, by the session `continued_by` names; a conversation is continued from its newest session.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - type: object
+                    required: [continued_by]
+                    properties:
+                      continued_by:
+                        type: string
+                        format: uuid
+              example:
+                type: /v1/problems/continued-already
+                title: Session continued already
+                status: 409
+                continued_by: 01a1de8a-0000-7000-8000-0000000000e2
         "413":
           $ref: "#/components/responses/TooLarge"
         "422":

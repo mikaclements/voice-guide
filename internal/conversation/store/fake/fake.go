@@ -102,7 +102,7 @@ func (f *Sessions) Start(_ context.Context, s conversation.Session, requestID uu
 	// A session is continued once, as the database's unique index holds.
 	for _, other := range f.byRequest {
 		if s.Continues != uuid.Nil() && other.Continues == s.Continues {
-			return conversation.Session{}, false, conversation.ErrContinuedAlready
+			return conversation.Session{}, false, &conversation.ContinuedAlreadyError{By: other.ID}
 		}
 	}
 	s.StartedAt = f.now()
