@@ -104,6 +104,12 @@ type Turns interface {
 	// in the workspace, in the order the sessions started, oldest first within
 	// each, with their words and replies but no screen input.
 	FinishedOf(ctx context.Context, workspace, user uuid.UUID, sessions []uuid.UUID) ([]Turn, error)
+	// ConversationBefore returns the turns no longer in flight of the
+	// sessions of the user's conversation in the workspace that started
+	// before the session before: the newest whose words and replies as heard
+	// fit within maxChars characters, whole turns only, in the order the
+	// sessions started, oldest first within each, without screen input.
+	ConversationBefore(ctx context.Context, workspace, user, conversation, before uuid.UUID, maxChars int) ([]Turn, error)
 	// ForRequest returns the status of the session's turn with requestID, if
 	// it has one.
 	ForRequest(ctx context.Context, workspace, session, requestID uuid.UUID) (TurnStatus, bool, error)
@@ -457,7 +463,22 @@ func (s *Service) prompt(ctx context.Context, session Session, r TurnRequest) (P
 
 // carriedTranscript renders the turns of the sessions the session carries, as
 // saved now: a turn of theirs still in flight when it started joins once saved.
+// A session that continues a conversation carries the conversation's sessions
+// that started before it, the same ones every turn, since a later session
+// joins the conversation only by continuing this one, with its agent, which
+// ends it.
 func (s *Service) carriedTranscript(ctx context.Context, session Session) (string, error) {
+	if session.Continues != uuid.Nil() {
+		turns, err := s.turns.ConversationBefore(ctx, session.Workspace, session.User, session.ConversationID, session.ID, s.settings.CarriedChars)
+		if err != nil {
+			return "", fmt.Errorf("read the conversation's turns: %w", err)
+		}
+		carried, err := carriedTranscript(continuedIntro, turns, s.settings.CarriedChars)
+		if err != nil {
+			return "", fmt.Errorf("render the conversation's turns: %w", err)
+		}
+		return carried, nil
+	}
 	if len(session.CarriedSessions) == 0 { // most sessions carry nothing, and needn't ask
 		return "", nil
 	}
@@ -465,7 +486,7 @@ func (s *Service) carriedTranscript(ctx context.Context, session Session) (strin
 	if err != nil {
 		return "", fmt.Errorf("read the carried sessions' turns: %w", err)
 	}
-	carried, err := carriedTranscript(turns, s.settings.CarriedChars)
+	carried, err := carriedTranscript(carriedIntro, turns, s.settings.CarriedChars)
 	if err != nil {
 		return "", fmt.Errorf("render the carried sessions' turns: %w", err)
 	}

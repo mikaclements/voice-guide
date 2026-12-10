@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 	"uuid"
 
 	"github.com/mikaclements/voice-guide/internal/conversation"
@@ -195,6 +196,29 @@ func (f *Turns) FinishedOf(_ context.Context, workspace, user uuid.UUID, session
 		return a.Seq - b.Seq
 	})
 	return turns, nil
+}
+
+// ConversationBefore returns the finished turns of the user's conversation's sessions in the
+// workspace that started before the session before: the newest whose words and replies as heard
+// fit within maxChars characters, whole turns only, oldest first, as the database's store reads
+// them. It reads the sessions, so a store made by NewTurns finds none.
+func (f *Turns) ConversationBefore(ctx context.Context, workspace, user, conversationID, before uuid.UUID, maxChars int) ([]conversation.Turn, error) {
+	var sessions []uuid.UUID
+	if f.sessions != nil {
+		sessions = f.sessions.ofConversation(workspace, user, conversationID, before)
+	}
+	turns, err := f.FinishedOf(ctx, workspace, user, sessions)
+	if err != nil {
+		return nil, err
+	}
+	first := len(turns)
+	for chars := 0; first > 0; first-- {
+		t := turns[first-1]
+		if chars += utf8.RuneCountInString(t.Words) + utf8.RuneCountInString(t.HeardReply()); chars > maxChars {
+			break
+		}
+	}
+	return turns[first:], nil
 }
 
 // ForRequest returns the status of the session's turn with requestID, if any.

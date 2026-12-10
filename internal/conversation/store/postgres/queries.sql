@@ -19,12 +19,15 @@ INSERT INTO user_references (workspace_id, reference, user_id) VALUES (@workspac
 ON CONFLICT (workspace_id, reference) DO NOTHING
 RETURNING user_id;
 
--- A repeat of the same request inserts nothing; the caller then reads the session it made.
+-- A repeat of the same request inserts nothing; the caller then reads the session it made. A second
+-- continue of one session is refused by the unique index on the session continued, which is checked
+-- after the request's, so a repeat of a continue gets its session back.
 -- name: AddSession :one
-INSERT INTO sessions (id, workspace_id, user_id, agent_id, agent_version, request_id, context_item_ids, session_context, voice, speed, carried_session_ids)
-VALUES (@id, @workspace_id, @user_id, @agent_id, @agent_version, @request_id, @context_item_ids, @session_context, @voice, @speed, @carried_session_ids)
+INSERT INTO sessions (id, workspace_id, user_id, agent_id, agent_version, request_id, context_item_ids, session_context, voice, speed, carried_session_ids, conversation_id, continues_session_id)
+VALUES (@id, @workspace_id, @user_id, @agent_id, @agent_version, @request_id, @context_item_ids, @session_context, @voice, @speed, @carried_session_ids, @conversation_id, @continues_session_id)
 ON CONFLICT (workspace_id, user_id, request_id) DO NOTHING
-RETURNING id, workspace_id, user_id, agent_id, agent_version, context_item_ids, session_context, voice, speed, started_at, ended_at, summary_status, summary_data, carried_session_ids;
+RETURNING id, workspace_id, user_id, agent_id, agent_version, context_item_ids, session_context, voice, speed, started_at, ended_at, summary_status, summary_data, carried_session_ids,
+          conversation_id, continues_session_id;
 
 -- Starts for one user and agent take turns, until each commits, so a start always sees, and ends,
 -- the session one before it saved, and two at once leave one session live.
@@ -45,23 +48,27 @@ WHERE workspace_id = @workspace_id AND user_id = @user_id AND agent_id = @agent_
 ORDER BY id;
 
 -- name: SessionForRequest :one
-SELECT id, workspace_id, user_id, agent_id, agent_version, context_item_ids, session_context, voice, speed, started_at, ended_at, summary_status, summary_data, carried_session_ids FROM sessions
+SELECT id, workspace_id, user_id, agent_id, agent_version, context_item_ids, session_context, voice, speed, started_at, ended_at, summary_status, summary_data, carried_session_ids,
+       conversation_id, continues_session_id FROM sessions
 WHERE workspace_id = @workspace_id AND user_id = @user_id AND request_id = @request_id;
 
 -- name: SessionByID :one
-SELECT id, workspace_id, user_id, agent_id, agent_version, context_item_ids, session_context, voice, speed, started_at, ended_at, summary_status, summary_data, carried_session_ids FROM sessions
+SELECT id, workspace_id, user_id, agent_id, agent_version, context_item_ids, session_context, voice, speed, started_at, ended_at, summary_status, summary_data, carried_session_ids,
+       conversation_id, continues_session_id FROM sessions
 WHERE workspace_id = @workspace_id AND user_id = @user_id AND id = @id;
 
 -- A product's server names no user, so its reads find a session by its workspace alone.
 -- name: SessionInWorkspace :one
-SELECT id, workspace_id, user_id, agent_id, agent_version, context_item_ids, session_context, voice, speed, started_at, ended_at, summary_status, summary_data, carried_session_ids FROM sessions
+SELECT id, workspace_id, user_id, agent_id, agent_version, context_item_ids, session_context, voice, speed, started_at, ended_at, summary_status, summary_data, carried_session_ids,
+       conversation_id, continues_session_id FROM sessions
 WHERE workspace_id = @workspace_id AND id = @id;
 
 -- A page of the user's sessions, newest first: ids are UUIDv7, so id order is start order, and
 -- @before, the last id of the page before, is where this one starts.
 -- A list reads no session's documents, which may be long and which nothing listing them uses.
 -- name: SessionsOfUser :many
-SELECT id, workspace_id, user_id, agent_id, agent_version, context_item_ids, '[]'::jsonb AS session_context, voice, speed, started_at, ended_at, summary_status, summary_data, carried_session_ids FROM sessions
+SELECT id, workspace_id, user_id, agent_id, agent_version, context_item_ids, '[]'::jsonb AS session_context, voice, speed, started_at, ended_at, summary_status, summary_data, carried_session_ids,
+       conversation_id, continues_session_id FROM sessions
 WHERE workspace_id = @workspace_id AND user_id = @user_id AND id < @before
 ORDER BY id DESC
 LIMIT @page_size;
@@ -215,6 +222,22 @@ ORDER BY seq;
 -- name: FinishedTurnsOf :many
 SELECT session_id, seq, user_text, agent_text, status, heard_chars, opening FROM turns
 WHERE workspace_id = @workspace_id AND user_id = @user_id AND session_id = ANY(@session_ids::uuid[]) AND status <> 'in_flight'
+ORDER BY session_id, seq;
+
+-- The finished turns of the user's conversation's sessions that started before @before, ids being
+-- UUIDv7, with only what their transcript shows: the newest whose words and replies as heard fit in
+-- @max_chars characters, whole turns, oldest first. They are picked here, so only they travel, while
+-- the sum reads every earlier turn of the conversation.
+-- name: ConversationTurnsBefore :many
+SELECT session_id, seq, user_text, agent_text, status, heard_chars, opening FROM (
+    SELECT turns.session_id, turns.seq, turns.user_text, turns.agent_text, turns.status, turns.heard_chars, turns.opening,
+           sum(char_length(turns.user_text) + CASE WHEN turns.status = 'cut' THEN coalesce(turns.heard_chars, 0) ELSE char_length(turns.agent_text) END)
+               OVER (ORDER BY turns.session_id DESC, turns.seq DESC) AS chars
+    FROM turns JOIN sessions ON sessions.workspace_id = turns.workspace_id AND sessions.id = turns.session_id
+    WHERE sessions.workspace_id = @workspace_id AND sessions.user_id = @user_id AND sessions.conversation_id = @conversation_id
+      AND sessions.id < @before AND turns.status <> 'in_flight'
+) newest
+WHERE chars <= @max_chars::bigint
 ORDER BY session_id, seq;
 
 -- A turn's stages, copied in one round trip; the foreign key checks each row against the turn's

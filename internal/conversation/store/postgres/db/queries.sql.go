@@ -14,44 +14,51 @@ import (
 )
 
 const addSession = `-- name: AddSession :one
-INSERT INTO sessions (id, workspace_id, user_id, agent_id, agent_version, request_id, context_item_ids, session_context, voice, speed, carried_session_ids)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+INSERT INTO sessions (id, workspace_id, user_id, agent_id, agent_version, request_id, context_item_ids, session_context, voice, speed, carried_session_ids, conversation_id, continues_session_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 ON CONFLICT (workspace_id, user_id, request_id) DO NOTHING
-RETURNING id, workspace_id, user_id, agent_id, agent_version, context_item_ids, session_context, voice, speed, started_at, ended_at, summary_status, summary_data, carried_session_ids
+RETURNING id, workspace_id, user_id, agent_id, agent_version, context_item_ids, session_context, voice, speed, started_at, ended_at, summary_status, summary_data, carried_session_ids,
+          conversation_id, continues_session_id
 `
 
 type AddSessionParams struct {
-	ID                uuid.UUID
-	WorkspaceID       uuid.UUID
-	UserID            uuid.UUID
-	AgentID           uuid.UUID
-	AgentVersion      int32
-	RequestID         uuid.UUID
-	ContextItemIds    []uuid.UUID
-	SessionContext    []byte
-	Voice             string
-	Speed             float64
-	CarriedSessionIds []uuid.UUID
+	ID                 uuid.UUID
+	WorkspaceID        uuid.UUID
+	UserID             uuid.UUID
+	AgentID            uuid.UUID
+	AgentVersion       int32
+	RequestID          uuid.UUID
+	ContextItemIds     []uuid.UUID
+	SessionContext     []byte
+	Voice              string
+	Speed              float64
+	CarriedSessionIds  []uuid.UUID
+	ConversationID     uuid.UUID
+	ContinuesSessionID pgtype.UUID
 }
 
 type AddSessionRow struct {
-	ID                uuid.UUID
-	WorkspaceID       uuid.UUID
-	UserID            uuid.UUID
-	AgentID           uuid.UUID
-	AgentVersion      int32
-	ContextItemIds    []uuid.UUID
-	SessionContext    []byte
-	Voice             string
-	Speed             float64
-	StartedAt         time.Time
-	EndedAt           pgtype.Timestamptz
-	SummaryStatus     pgtype.Text
-	SummaryData       []byte
-	CarriedSessionIds []uuid.UUID
+	ID                 uuid.UUID
+	WorkspaceID        uuid.UUID
+	UserID             uuid.UUID
+	AgentID            uuid.UUID
+	AgentVersion       int32
+	ContextItemIds     []uuid.UUID
+	SessionContext     []byte
+	Voice              string
+	Speed              float64
+	StartedAt          time.Time
+	EndedAt            pgtype.Timestamptz
+	SummaryStatus      pgtype.Text
+	SummaryData        []byte
+	CarriedSessionIds  []uuid.UUID
+	ConversationID     uuid.UUID
+	ContinuesSessionID pgtype.UUID
 }
 
-// A repeat of the same request inserts nothing; the caller then reads the session it made.
+// A repeat of the same request inserts nothing; the caller then reads the session it made. A second
+// continue of one session is refused by the unique index on the session continued, which is checked
+// after the request's, so a repeat of a continue gets its session back.
 func (q *Queries) AddSession(ctx context.Context, arg AddSessionParams) (AddSessionRow, error) {
 	row := q.db.QueryRow(ctx, addSession,
 		arg.ID,
@@ -65,6 +72,8 @@ func (q *Queries) AddSession(ctx context.Context, arg AddSessionParams) (AddSess
 		arg.Voice,
 		arg.Speed,
 		arg.CarriedSessionIds,
+		arg.ConversationID,
+		arg.ContinuesSessionID,
 	)
 	var i AddSessionRow
 	err := row.Scan(
@@ -82,6 +91,8 @@ func (q *Queries) AddSession(ctx context.Context, arg AddSessionParams) (AddSess
 		&i.SummaryStatus,
 		&i.SummaryData,
 		&i.CarriedSessionIds,
+		&i.ConversationID,
+		&i.ContinuesSessionID,
 	)
 	return i, err
 }
@@ -129,6 +140,75 @@ func (q *Queries) AddUserReference(ctx context.Context, arg AddUserReferencePara
 	var user_id uuid.UUID
 	err := row.Scan(&user_id)
 	return user_id, err
+}
+
+const conversationTurnsBefore = `-- name: ConversationTurnsBefore :many
+SELECT session_id, seq, user_text, agent_text, status, heard_chars, opening FROM (
+    SELECT turns.session_id, turns.seq, turns.user_text, turns.agent_text, turns.status, turns.heard_chars, turns.opening,
+           sum(char_length(turns.user_text) + CASE WHEN turns.status = 'cut' THEN coalesce(turns.heard_chars, 0) ELSE char_length(turns.agent_text) END)
+               OVER (ORDER BY turns.session_id DESC, turns.seq DESC) AS chars
+    FROM turns JOIN sessions ON sessions.workspace_id = turns.workspace_id AND sessions.id = turns.session_id
+    WHERE sessions.workspace_id = $1 AND sessions.user_id = $2 AND sessions.conversation_id = $3
+      AND sessions.id < $4 AND turns.status <> 'in_flight'
+) newest
+WHERE chars <= $5::bigint
+ORDER BY session_id, seq
+`
+
+type ConversationTurnsBeforeParams struct {
+	WorkspaceID    uuid.UUID
+	UserID         uuid.UUID
+	ConversationID uuid.UUID
+	Before         uuid.UUID
+	MaxChars       int64
+}
+
+type ConversationTurnsBeforeRow struct {
+	SessionID  uuid.UUID
+	Seq        int32
+	UserText   string
+	AgentText  string
+	Status     string
+	HeardChars pgtype.Int4
+	Opening    bool
+}
+
+// The finished turns of the user's conversation's sessions that started before @before, ids being
+// UUIDv7, with only what their transcript shows: the newest whose words and replies as heard fit in
+// @max_chars characters, whole turns, oldest first. They are picked here, so only they travel, while
+// the sum reads every earlier turn of the conversation.
+func (q *Queries) ConversationTurnsBefore(ctx context.Context, arg ConversationTurnsBeforeParams) ([]ConversationTurnsBeforeRow, error) {
+	rows, err := q.db.Query(ctx, conversationTurnsBefore,
+		arg.WorkspaceID,
+		arg.UserID,
+		arg.ConversationID,
+		arg.Before,
+		arg.MaxChars,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ConversationTurnsBeforeRow
+	for rows.Next() {
+		var i ConversationTurnsBeforeRow
+		if err := rows.Scan(
+			&i.SessionID,
+			&i.Seq,
+			&i.UserText,
+			&i.AgentText,
+			&i.Status,
+			&i.HeardChars,
+			&i.Opening,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const cutOffTurns = `-- name: CutOffTurns :exec
@@ -509,7 +589,8 @@ func (q *Queries) SaveSummaryData(ctx context.Context, arg SaveSummaryDataParams
 }
 
 const sessionByID = `-- name: SessionByID :one
-SELECT id, workspace_id, user_id, agent_id, agent_version, context_item_ids, session_context, voice, speed, started_at, ended_at, summary_status, summary_data, carried_session_ids FROM sessions
+SELECT id, workspace_id, user_id, agent_id, agent_version, context_item_ids, session_context, voice, speed, started_at, ended_at, summary_status, summary_data, carried_session_ids,
+       conversation_id, continues_session_id FROM sessions
 WHERE workspace_id = $1 AND user_id = $2 AND id = $3
 `
 
@@ -520,20 +601,22 @@ type SessionByIDParams struct {
 }
 
 type SessionByIDRow struct {
-	ID                uuid.UUID
-	WorkspaceID       uuid.UUID
-	UserID            uuid.UUID
-	AgentID           uuid.UUID
-	AgentVersion      int32
-	ContextItemIds    []uuid.UUID
-	SessionContext    []byte
-	Voice             string
-	Speed             float64
-	StartedAt         time.Time
-	EndedAt           pgtype.Timestamptz
-	SummaryStatus     pgtype.Text
-	SummaryData       []byte
-	CarriedSessionIds []uuid.UUID
+	ID                 uuid.UUID
+	WorkspaceID        uuid.UUID
+	UserID             uuid.UUID
+	AgentID            uuid.UUID
+	AgentVersion       int32
+	ContextItemIds     []uuid.UUID
+	SessionContext     []byte
+	Voice              string
+	Speed              float64
+	StartedAt          time.Time
+	EndedAt            pgtype.Timestamptz
+	SummaryStatus      pgtype.Text
+	SummaryData        []byte
+	CarriedSessionIds  []uuid.UUID
+	ConversationID     uuid.UUID
+	ContinuesSessionID pgtype.UUID
 }
 
 func (q *Queries) SessionByID(ctx context.Context, arg SessionByIDParams) (SessionByIDRow, error) {
@@ -554,6 +637,8 @@ func (q *Queries) SessionByID(ctx context.Context, arg SessionByIDParams) (Sessi
 		&i.SummaryStatus,
 		&i.SummaryData,
 		&i.CarriedSessionIds,
+		&i.ConversationID,
+		&i.ContinuesSessionID,
 	)
 	return i, err
 }
@@ -575,7 +660,8 @@ func (q *Queries) SessionEnded(ctx context.Context, arg SessionEndedParams) (boo
 }
 
 const sessionForRequest = `-- name: SessionForRequest :one
-SELECT id, workspace_id, user_id, agent_id, agent_version, context_item_ids, session_context, voice, speed, started_at, ended_at, summary_status, summary_data, carried_session_ids FROM sessions
+SELECT id, workspace_id, user_id, agent_id, agent_version, context_item_ids, session_context, voice, speed, started_at, ended_at, summary_status, summary_data, carried_session_ids,
+       conversation_id, continues_session_id FROM sessions
 WHERE workspace_id = $1 AND user_id = $2 AND request_id = $3
 `
 
@@ -586,20 +672,22 @@ type SessionForRequestParams struct {
 }
 
 type SessionForRequestRow struct {
-	ID                uuid.UUID
-	WorkspaceID       uuid.UUID
-	UserID            uuid.UUID
-	AgentID           uuid.UUID
-	AgentVersion      int32
-	ContextItemIds    []uuid.UUID
-	SessionContext    []byte
-	Voice             string
-	Speed             float64
-	StartedAt         time.Time
-	EndedAt           pgtype.Timestamptz
-	SummaryStatus     pgtype.Text
-	SummaryData       []byte
-	CarriedSessionIds []uuid.UUID
+	ID                 uuid.UUID
+	WorkspaceID        uuid.UUID
+	UserID             uuid.UUID
+	AgentID            uuid.UUID
+	AgentVersion       int32
+	ContextItemIds     []uuid.UUID
+	SessionContext     []byte
+	Voice              string
+	Speed              float64
+	StartedAt          time.Time
+	EndedAt            pgtype.Timestamptz
+	SummaryStatus      pgtype.Text
+	SummaryData        []byte
+	CarriedSessionIds  []uuid.UUID
+	ConversationID     uuid.UUID
+	ContinuesSessionID pgtype.UUID
 }
 
 func (q *Queries) SessionForRequest(ctx context.Context, arg SessionForRequestParams) (SessionForRequestRow, error) {
@@ -620,12 +708,15 @@ func (q *Queries) SessionForRequest(ctx context.Context, arg SessionForRequestPa
 		&i.SummaryStatus,
 		&i.SummaryData,
 		&i.CarriedSessionIds,
+		&i.ConversationID,
+		&i.ContinuesSessionID,
 	)
 	return i, err
 }
 
 const sessionInWorkspace = `-- name: SessionInWorkspace :one
-SELECT id, workspace_id, user_id, agent_id, agent_version, context_item_ids, session_context, voice, speed, started_at, ended_at, summary_status, summary_data, carried_session_ids FROM sessions
+SELECT id, workspace_id, user_id, agent_id, agent_version, context_item_ids, session_context, voice, speed, started_at, ended_at, summary_status, summary_data, carried_session_ids,
+       conversation_id, continues_session_id FROM sessions
 WHERE workspace_id = $1 AND id = $2
 `
 
@@ -635,20 +726,22 @@ type SessionInWorkspaceParams struct {
 }
 
 type SessionInWorkspaceRow struct {
-	ID                uuid.UUID
-	WorkspaceID       uuid.UUID
-	UserID            uuid.UUID
-	AgentID           uuid.UUID
-	AgentVersion      int32
-	ContextItemIds    []uuid.UUID
-	SessionContext    []byte
-	Voice             string
-	Speed             float64
-	StartedAt         time.Time
-	EndedAt           pgtype.Timestamptz
-	SummaryStatus     pgtype.Text
-	SummaryData       []byte
-	CarriedSessionIds []uuid.UUID
+	ID                 uuid.UUID
+	WorkspaceID        uuid.UUID
+	UserID             uuid.UUID
+	AgentID            uuid.UUID
+	AgentVersion       int32
+	ContextItemIds     []uuid.UUID
+	SessionContext     []byte
+	Voice              string
+	Speed              float64
+	StartedAt          time.Time
+	EndedAt            pgtype.Timestamptz
+	SummaryStatus      pgtype.Text
+	SummaryData        []byte
+	CarriedSessionIds  []uuid.UUID
+	ConversationID     uuid.UUID
+	ContinuesSessionID pgtype.UUID
 }
 
 // A product's server names no user, so its reads find a session by its workspace alone.
@@ -670,12 +763,15 @@ func (q *Queries) SessionInWorkspace(ctx context.Context, arg SessionInWorkspace
 		&i.SummaryStatus,
 		&i.SummaryData,
 		&i.CarriedSessionIds,
+		&i.ConversationID,
+		&i.ContinuesSessionID,
 	)
 	return i, err
 }
 
 const sessionsOfUser = `-- name: SessionsOfUser :many
-SELECT id, workspace_id, user_id, agent_id, agent_version, context_item_ids, '[]'::jsonb AS session_context, voice, speed, started_at, ended_at, summary_status, summary_data, carried_session_ids FROM sessions
+SELECT id, workspace_id, user_id, agent_id, agent_version, context_item_ids, '[]'::jsonb AS session_context, voice, speed, started_at, ended_at, summary_status, summary_data, carried_session_ids,
+       conversation_id, continues_session_id FROM sessions
 WHERE workspace_id = $1 AND user_id = $2 AND id < $3
 ORDER BY id DESC
 LIMIT $4
@@ -689,20 +785,22 @@ type SessionsOfUserParams struct {
 }
 
 type SessionsOfUserRow struct {
-	ID                uuid.UUID
-	WorkspaceID       uuid.UUID
-	UserID            uuid.UUID
-	AgentID           uuid.UUID
-	AgentVersion      int32
-	ContextItemIds    []uuid.UUID
-	SessionContext    []byte
-	Voice             string
-	Speed             float64
-	StartedAt         time.Time
-	EndedAt           pgtype.Timestamptz
-	SummaryStatus     pgtype.Text
-	SummaryData       []byte
-	CarriedSessionIds []uuid.UUID
+	ID                 uuid.UUID
+	WorkspaceID        uuid.UUID
+	UserID             uuid.UUID
+	AgentID            uuid.UUID
+	AgentVersion       int32
+	ContextItemIds     []uuid.UUID
+	SessionContext     []byte
+	Voice              string
+	Speed              float64
+	StartedAt          time.Time
+	EndedAt            pgtype.Timestamptz
+	SummaryStatus      pgtype.Text
+	SummaryData        []byte
+	CarriedSessionIds  []uuid.UUID
+	ConversationID     uuid.UUID
+	ContinuesSessionID pgtype.UUID
 }
 
 // A page of the user's sessions, newest first: ids are UUIDv7, so id order is start order, and
@@ -737,6 +835,8 @@ func (q *Queries) SessionsOfUser(ctx context.Context, arg SessionsOfUserParams) 
 			&i.SummaryStatus,
 			&i.SummaryData,
 			&i.CarriedSessionIds,
+			&i.ConversationID,
+			&i.ContinuesSessionID,
 		); err != nil {
 			return nil, err
 		}

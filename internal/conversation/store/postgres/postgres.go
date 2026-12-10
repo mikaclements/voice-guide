@@ -12,6 +12,7 @@ import (
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -79,7 +80,11 @@ func (st *Sessions) Start(ctx context.Context, s conversation.Session, requestID
 		SessionContext: sessionContext,
 		Voice:          s.Voice, Speed: s.Speed,
 		CarriedSessionIds: append([]uuid.UUID{}, s.CarriedSessions...),
+		ConversationID:    s.ConversationID, ContinuesSessionID: nullable(s.Continues),
 	})
+	if pgErr := new(pgconn.PgError); errors.As(err, &pgErr) && pgErr.ConstraintName == "sessions_continues" {
+		return conversation.Session{}, false, conversation.ErrContinuedAlready
+	}
 	isNew := err == nil
 	got := db.SessionForRequestRow(added)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -307,7 +312,21 @@ func sessionFrom(r db.SessionForRequestRow) (conversation.Session, error) {
 		ID: r.ID, Workspace: r.WorkspaceID, User: r.UserID, Agent: r.AgentID, AgentVersion: int(r.AgentVersion),
 		ContextItems: r.ContextItemIds, SessionContext: blocks, CarriedSessions: r.CarriedSessionIds, Voice: r.Voice, Speed: r.Speed, StartedAt: r.StartedAt, EndedAt: timeOrZero(r.EndedAt),
 		SummaryStatus: conversation.SummaryStatus(r.SummaryStatus.String), SummaryData: r.SummaryData,
+		ConversationID: r.ConversationID, Continues: idOrNil(r.ContinuesSessionID),
 	}, nil
+}
+
+// nullable returns id for a nullable column: NULL for the nil UUID.
+func nullable(id uuid.UUID) pgtype.UUID {
+	return pgtype.UUID{Bytes: id, Valid: id != uuid.Nil()}
+}
+
+// idOrNil returns a nullable column's ID, or the nil UUID for NULL.
+func idOrNil(id pgtype.UUID) uuid.UUID {
+	if !id.Valid {
+		return uuid.Nil()
+	}
+	return uuid.UUID(id.Bytes)
 }
 
 // timeOrZero returns t's time, or the zero time for NULL.

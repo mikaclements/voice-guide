@@ -215,3 +215,49 @@ func TestAProductKeyHoldsAtLeastOnePermissionAndOnlyKnownOnes(t *testing.T) {
 		}
 	}
 }
+
+// beforeConversations is the last migration before sessions kept their conversation.
+const beforeConversations = 34
+
+func TestConversationsMigrateUpMakingEachSessionWithoutOneTheFirstOfItsOwnAndDownWithoutTrace(t *testing.T) {
+	ctx := context.Background()
+	pool := databaseWithAgent(t)
+	if err := addVersion(pool, workspace, 1); err != nil {
+		t.Fatalf("add version: %v", err)
+	}
+	db := stdlib.OpenDBFromPool(pool)
+	defer func() { _ = db.Close() }()
+	p, err := goose.NewProvider(goose.DialectPostgres, db, migrations.Files)
+	if err != nil {
+		t.Fatalf("read migrations: %v", err)
+	}
+	if _, err := p.DownTo(ctx, beforeConversations); err != nil {
+		t.Fatalf("migrate down to before conversations: %v", err)
+	}
+	const session = "01a1de8a-0000-7000-8000-0000000000e1"
+	pgtest.Exec(t, pool, "INSERT INTO users (id) VALUES ('"+keeperID+"')")
+	pgtest.Exec(t, pool, "INSERT INTO sessions (id, workspace_id, user_id, agent_id, agent_version, request_id) VALUES ('"+session+"', '"+workspace+"', '"+keeperID+"', '"+keeperID+"', 1, '"+session+"')")
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatalf("migrate up: %v", err)
+	}
+	var conversation string
+	var continues *string
+	if err := pool.QueryRow(ctx, "SELECT conversation_id::text, continues_session_id::text FROM sessions").Scan(&conversation, &continues); err != nil || conversation != session || continues != nil {
+		t.Errorf("conversation %s, continues %v, %v; want the session's own ID and none", conversation, continues, err)
+	}
+	// As an instance of the release before saves a session during a deploy.
+	const later = "01a1de8a-0000-7000-8000-0000000000e2"
+	pgtest.Exec(t, pool, "INSERT INTO sessions (id, workspace_id, user_id, agent_id, agent_version, request_id) VALUES ('"+later+"', '"+workspace+"', '"+keeperID+"', '"+keeperID+"', 1, '"+later+"')")
+	if err := pool.QueryRow(ctx, "SELECT conversation_id::text FROM sessions WHERE id = $1", later).Scan(&conversation); err != nil || conversation != later {
+		t.Errorf("a session saved without its conversation is in %s, %v; want its own, %s", conversation, err, later)
+	}
+
+	if _, err := p.DownTo(ctx, beforeConversations); err != nil {
+		t.Fatalf("migrate down again: %v", err)
+	}
+	var left int
+	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM information_schema.columns WHERE table_name = 'sessions' AND column_name IN ('conversation_id', 'continues_session_id'))
+		+ (SELECT count(*) FROM pg_indexes WHERE indexname IN ('sessions_continues', 'sessions_by_conversation'))`).Scan(&left); err != nil || left != 0 {
+		t.Errorf("%d columns and indexes left after migrating down, %v; want none", left, err)
+	}
+}

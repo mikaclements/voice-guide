@@ -184,6 +184,26 @@ func (st *Turns) FinishedOf(ctx context.Context, workspace, user uuid.UUID, sess
 	return turns, nil
 }
 
+// ConversationBefore returns the newest finished turns of the user's conversation's sessions that
+// started before the session before, within maxChars characters, cut by the query, oldest first.
+func (st *Turns) ConversationBefore(ctx context.Context, workspace, user, conversationID, before uuid.UUID, maxChars int) ([]conversation.Turn, error) {
+	rows, err := db.New(st.pool).ConversationTurnsBefore(ctx, db.ConversationTurnsBeforeParams{
+		WorkspaceID: workspace, UserID: user, ConversationID: conversationID, Before: before, MaxChars: int64(maxChars),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read the conversation's turns: %w", err)
+	}
+	turns := make([]conversation.Turn, 0, len(rows))
+	for _, r := range rows {
+		turns = append(turns, conversation.Turn{
+			Workspace: workspace, User: user, Session: r.SessionID, Seq: int(r.Seq),
+			Words: r.UserText, Reply: r.AgentText, Status: conversation.TurnStatus(r.Status),
+			Heard: bytesOf(r.AgentText, int(r.HeardChars.Int32)), Opening: r.Opening,
+		})
+	}
+	return turns, nil
+}
+
 // bytesOf returns how many bytes the first chars characters of s take.
 func bytesOf(s string, chars int) int {
 	n := 0
