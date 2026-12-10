@@ -13,50 +13,108 @@ const { module: panel } = await runnerImport<typeof import("./SessionsPanel.tsx"
 );
 
 const none = () => {};
+// A start form with an agent picked and every setting set.
+const startProps: Parameters<typeof panel.StartForm>[0] = {
+  agents: [
+    {
+      id: "a1",
+      name: "Mock interviewer",
+      description: "Asks about lamps.",
+      session_context: [],
+    },
+    { id: "a2", name: "Coach", description: "", session_context: [] },
+  ],
+  agentId: "a1",
+  listing: false,
+  session: "none",
+  starting: false,
+  voices: ["en_us", "ja_jp"],
+  voice: "ja_jp",
+  speed: "1.25",
+  documents: [{ name: "resume", content: "Ten years of lamps." }],
+  busy: false,
+  errors: [],
+  on: { agent: none, voice: none, speed: none, document: none, start: none },
+};
 const form = (rest: Partial<Parameters<typeof panel.StartForm>[0]> = {}) =>
-  renderToStaticMarkup(
-    createElement(panel.StartForm, {
-      agents: [
-        { id: "a1", name: "Mock interviewer", description: "", session_context: [] },
-        { id: "a2", name: "Coach", description: "", session_context: [] },
-      ],
-      agentId: "a1",
-      started: false,
-      voices: ["en_us", "ja_jp"],
-      voice: "ja_jp",
-      speed: "1.25",
-      documents: [{ name: "resume", content: "Ten years of lamps." }],
-      busy: false,
-      errors: [],
-      on: { agent: none, voice: none, speed: none, document: none, start: none },
-      ...rest,
-    }),
-  );
+  renderToStaticMarkup(createElement(panel.StartForm, { ...startProps, ...rest }));
 
-test("the start form draws the agents to pick at its top, the voices, the speed, each document prefilled in a text area, and one Start under them", () => {
+test("the start form draws the agent to pick at its top with what it does, the settings folded beneath saying what they are set to, and one Start under them", () => {
   const html = form();
-  assert.match(html, /^<form><div class="row"><select aria-label="Agent to start">/);
+  assert.match(
+    html,
+    /^<form id="start-session" class="start card" aria-label="Start a session"><div class="field"><label class="label" for="start-agent">Agent<\/label><select id="start-agent">/,
+  );
   assert.match(html, /"a1" selected="">Mock interviewer<\/option><option value="a2">Coach</);
-  assert.match(html, /<option value="">The agent&#x27;s voice<\/option>/);
+  assert.match(
+    html,
+    /<\/select><\/div><p class="hint agent-note">Asks about lamps\.<\/p><details class="settings">/,
+  );
+  assert.doesNotMatch(form({ agentId: "a2" }), /agent-note/, "an agent with no description");
+  assert.match(
+    form({ agents: [], agentId: "", listing: true }),
+    /<select id="start-agent" disabled=""><option value="" selected="">Loading agents…<\/option><\/select>/,
+  );
+  assert.match(form({ agents: [], agentId: "" }), /selected="">No agents to start<\/option>/);
+  assert.match(
+    html,
+    /<summary>Settings<span class="hint">ja_jp · speed 1.25 · resume<\/span><\/summary>/,
+  );
+  assert.match(
+    form({ voice: "", speed: "", documents: [] }),
+    /<span class="hint">agent&#x27;s voice · agent&#x27;s speed<\/span>/,
+  );
+  assert.match(html, /<option value="">The agent&#x27;s<\/option>/);
   assert.match(html, /value="ja_jp" selected="">ja_jp</);
   assert.match(html, /value="1.25"/);
   assert.match(
     html,
-    /<span class="meta">resume<\/span><textarea[^>]*>Ten years of lamps\.<\/textarea>/,
+    /<label class="label" for="start-document-resume">resume<\/label><textarea id="start-document-resume"[^>]*>Ten years of lamps\.<\/textarea>/,
   );
-  assert.match(html, /<button type="submit">Start<\/button><\/div><\/form>$/);
-  assert.match(form({ started: true }), /<button type="submit">Start again<\/button>/);
+  assert.match(html, /<\/details><button type="submit" class="primary">Start<\/button><\/form>$/);
 });
 
-test("a speed out of voice's range says so and can't be sent, and a problem shows as it came", () => {
+test("once there is a session, Start again steps back from the conversation's controls, and a start on its way says so", () => {
+  for (const session of ["live", "over"] as const) {
+    assert.match(
+      form({ session }),
+      /<button type="submit">Start again<\/button><\/form>$/,
+      session,
+    );
+  }
+  assert.match(form({ starting: true, busy: true }), /disabled="">Starting…<\/button>/);
+});
+
+test("a speed out of voice's range says so beside Start, folded settings or not, and can't be sent, and a problem shows as it came", () => {
   for (const speed of ["3", "0.1", "fast"]) {
     const html = form({ speed });
-    assert.match(html, /Speed is a number from 0.5 to 2/, speed);
-    assert.match(html, /<button type="submit" disabled="">/, speed);
+    assert.match(html, /<\/details><p class="error">Speed is a number from 0.5 to 2/, speed);
+    assert.match(html, /<button type="submit" class="primary" disabled="">/, speed);
   }
   assert.doesNotMatch(form({ speed: "" }), /Speed is a number/, "empty is the agent's own");
   assert.match(form({ errors: ["Unprocessable (422): resume is empty"] }), /resume is empty/);
-  assert.match(form({ busy: true }), /<button type="submit" disabled="">/);
+  assert.match(form({ busy: true }), /<button type="submit" class="primary" disabled="">/);
+});
+
+test("sending the form with a bad speed starts nothing and opens the settings at the speed, as when the conversation's Start again sends it", () => {
+  const starts: string[] = [];
+  const opened: string[] = [];
+  for (const speed of ["3", "1.25"]) {
+    const on = { ...startProps.on, start: () => starts.push(speed) };
+    // The form uses no hooks, so it is called as a function and its handler pressed directly.
+    const el = panel.StartForm({ ...startProps, speed, on });
+    el.props.onSubmit({
+      preventDefault() {},
+      currentTarget: {
+        querySelector: (selector: string) => ({
+          setAttribute: (name: string) => opened.push(`${speed} ${selector} ${name}`),
+          focus: () => opened.push(`${speed} ${selector} focus`),
+        }),
+      },
+    });
+  }
+  assert.deepEqual(starts, ["1.25"]);
+  assert.deepEqual(opened, ["3 details open", "3 #start-speed focus"]);
 });
 
 const past = (rest: Partial<PastSession>): PastSession => ({
@@ -111,15 +169,17 @@ test("each past session is a block of its own, its summary beneath with its para
   );
 });
 
-test("the conversation comes first, then the context: the start form above the past sessions", () => {
+test("the conversation comes first, then the start form above the past sessions, the layout marked with whether there is a session", () => {
   const html = renderToStaticMarkup(
     createElement(
       panel.SessionsPanel,
       {
         agents: [{ id: "a1", name: "Mock interviewer", description: "", session_context: [] }],
         agentId: "a1",
+        listing: false,
         onAgent: none,
-        started: true,
+        session: "live",
+        starting: false,
         busy: false,
         start: none,
         error: "",
@@ -129,7 +189,7 @@ test("the conversation comes first, then the context: the start form above the p
   );
   assert.match(
     html,
-    /^<div class="columns"><p>The session<\/p><div class="context"><form>.*<\/form><section><h2>Past sessions<\/h2>.*<\/section><\/div><\/div>$/,
+    /^<div class="test-layout" data-session="live"><p>The session<\/p><div class="setup"><form id="start-session".*<\/form><section class="past-sessions card" aria-labelledby="past-sessions"><div class="card-head"><h2 id="past-sessions">Past sessions<\/h2>.*<\/section><\/div><\/div>$/,
   );
 });
 

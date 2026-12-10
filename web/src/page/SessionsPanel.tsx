@@ -18,11 +18,18 @@ const fastest = 2;
 // A time as voice gives it, in UTC and to the second, so the list reads the same anywhere.
 const when = (t: string) => `${t.replace("T", " ").slice(0, 19)} UTC`;
 
+// The id of the start form, so a button elsewhere, the conversation's Start again, sends it.
+export const startFormId = "start-session";
+
 type StartFormProps = {
   agents: Agent[];
   agentId: string;
-  // Whether a session was started on this page, so Start starts another.
-  started: boolean;
+  // Whether the agents are being listed.
+  listing: boolean;
+  // Whether there is a session on the page, so Start starts another, and whether it is over.
+  session: "none" | "live" | "over";
+  // Whether a start is on its way.
+  starting: boolean;
   voices: string[];
   voice: string;
   speed: string;
@@ -39,26 +46,63 @@ type StartFormProps = {
   };
 };
 
-// What a start carries: the agent, the voice and speed it speaks in, and the documents of session
-// context, which start as the placeholder user's files; one Start sends them.
+// What a start carries: the agent, and folded beneath it, since they are changed now and then, the
+// voice and speed it speaks in and the documents of session context, which start as the placeholder
+// user's files, a line saying what they are set to; one Start sends them. Once there is a session,
+// Start again steps back, as the conversation holds what to do next.
 export function StartForm(props: StartFormProps) {
-  const { agents, agentId, started, voices, voice, speed, documents, busy, errors, on } = props;
+  const {
+    agents,
+    agentId,
+    listing,
+    session,
+    starting,
+    voices,
+    voice,
+    speed,
+    documents,
+    busy,
+    errors,
+    on,
+  } = props;
   const n = Number(speed);
   const badSpeed = speed.trim() !== "" && !(n >= slowest && n <= fastest);
+  const agent = agents.find((a) => a.id === agentId);
+  const settings = [
+    voice || "agent's voice",
+    speed.trim() ? `speed ${speed.trim()}` : "agent's speed",
+    ...documents.map((d) => d.name),
+  ].join(" · ");
   return (
     <form
+      id={startFormId}
+      className="start card"
+      aria-label="Start a session"
       onSubmit={(e) => {
         e.preventDefault();
+        // A bad speed holds the start back: the press, from Enter in a field or from the
+        // conversation's Start again, opens the settings at the speed to fix.
+        if (badSpeed) {
+          e.currentTarget.querySelector("details")?.setAttribute("open", "");
+          e.currentTarget.querySelector<HTMLInputElement>("#start-speed")?.focus();
+          return;
+        }
         on.start();
       }}
     >
-      <div className="row">
+      <div className="field">
+        <label className="label" htmlFor="start-agent">
+          Agent
+        </label>
         <select
-          aria-label="Agent to start"
+          id="start-agent"
           value={agentId}
           onChange={(e) => on.agent(e.target.value)}
-          disabled={busy}
+          disabled={busy || !agents.length}
         >
+          {!agents.length && (
+            <option value="">{listing ? "Loading agents…" : "No agents to start"}</option>
+          )}
           {agents.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}
@@ -66,50 +110,82 @@ export function StartForm(props: StartFormProps) {
           ))}
         </select>
       </div>
-      <div className="row">
-        <select value={voice} onChange={(e) => on.voice(e.target.value)} disabled={busy}>
-          <option value="">The agent's voice</option>
-          {voices.map((v) => (
-            <option key={v} value={v}>
-              {v}
-            </option>
+      {agent?.description && <p className="hint agent-note">{agent.description}</p>}
+      <details className="settings">
+        <summary>
+          Settings<span className="hint">{settings}</span>
+        </summary>
+        <div className="settings-body">
+          <div className="pair">
+            <div className="field">
+              <label className="label" htmlFor="start-voice">
+                Voice
+              </label>
+              <select
+                id="start-voice"
+                value={voice}
+                onChange={(e) => on.voice(e.target.value)}
+                disabled={busy}
+              >
+                <option value="">The agent's</option>
+                {voices.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label className="label" htmlFor="start-speed">
+                Speed{" "}
+                <span className="hint">
+                  {slowest} to {fastest}
+                </span>
+              </label>
+              <input
+                id="start-speed"
+                value={speed}
+                onChange={(e) => on.speed(e.target.value)}
+                placeholder="The agent's"
+                inputMode="decimal"
+                disabled={busy}
+              />
+            </div>
+          </div>
+          {documents.map((d) => (
+            <div className="field" key={d.name}>
+              <label className="label" htmlFor={`start-document-${d.name}`}>
+                {d.name}
+              </label>
+              <textarea
+                id={`start-document-${d.name}`}
+                value={d.content}
+                onChange={(e) => on.document(d.name, e.target.value)}
+                rows={6}
+                disabled={busy}
+              />
+            </div>
           ))}
-        </select>
-        <input
-          value={speed}
-          onChange={(e) => on.speed(e.target.value)}
-          placeholder={`Speed ${slowest} to ${fastest}, empty for the agent's`}
-          inputMode="decimal"
-          disabled={busy}
-        />
-      </div>
-      {badSpeed && (
-        <div className="error">
-          Speed is a number from {slowest} to {fastest}.
         </div>
+      </details>
+      {/* Outside the settings, so it shows with them folded, beside the Start it holds back. */}
+      {badSpeed && (
+        <p className="error">
+          Speed is a number from {slowest} to {fastest}.
+        </p>
       )}
       {errors.filter(Boolean).map((e) => (
-        <div className="error" key={e}>
+        <p className="error" key={e}>
           {e}
-        </div>
+        </p>
       ))}
-      {documents.map((d) => (
-        <label key={d.name}>
-          <span className="meta">{d.name}</span>
-          <textarea
-            value={d.content}
-            onChange={(e) => on.document(d.name, e.target.value)}
-            rows={4}
-            style={{ display: "block", width: "100%", font: "inherit", boxSizing: "border-box" }}
-            disabled={busy}
-          />
-        </label>
-      ))}
-      <div className="row">
-        <button type="submit" disabled={busy || badSpeed || !agentId}>
-          {started ? "Start again" : "Start"}
-        </button>
-      </div>
+      <button
+        type="submit"
+        className={session === "none" ? "primary" : undefined}
+        disabled={busy || badSpeed || !agentId}
+      >
+        {starting ? "Starting…" : session === "none" ? "Start" : "Start again"}
+      </button>
     </form>
   );
 }
@@ -128,15 +204,15 @@ type PastSessionsProps = {
 export function PastSessions(props: PastSessionsProps) {
   const { sessions, agentName, loading, error, refresh } = props;
   return (
-    <section>
-      <h2>Past sessions</h2>
-      <div className="row">
-        <button type="button" onClick={refresh} disabled={loading}>
+    <section className="past-sessions card" aria-labelledby="past-sessions">
+      <div className="card-head">
+        <h2 id="past-sessions">Past sessions</h2>
+        <button type="button" className="quiet" onClick={refresh} disabled={loading}>
           Refresh
         </button>
       </div>
-      {error && <div className="error">{error}</div>}
-      {!error && !loading && !sessions.length && <p className="meta">No past sessions yet.</p>}
+      {error && <p className="error">{error}</p>}
+      {!error && !loading && !sessions.length && <p className="hint">No past sessions yet.</p>}
       {sessions.map((s) => (
         <article className="past" key={s.id}>
           <div>
@@ -156,20 +232,25 @@ export function PastSessions(props: PastSessionsProps) {
 
 // The sessions panel: it loads the voices, the documents the chosen agent asks for and the past
 // sessions from the page's dev server, and hands a start with the settings to the page's own start.
-// children, the conversation, come first: to the right of the context on a wide screen, above it on
-// a narrow one; the context holds the start form above the past sessions.
+// children, the conversation, come first: to the right of the start form and the past sessions on a
+// wide screen, above them on a narrow one, and only once there is a session.
 export function SessionsPanel(props: {
   agents: Agent[];
   agentId: string;
+  // Whether the agents are being listed.
+  listing: boolean;
   onAgent(id: string): void;
-  started: boolean;
+  // Whether there is a session on the page, and whether it is over.
+  session: "none" | "live" | "over";
+  starting: boolean;
   busy: boolean;
   start(options: StartOptions): void;
   // What the last start failed with, shown here beside the form that sent it.
   error: string;
   children?: ReactNode;
 }) {
-  const { agents, agentId, onAgent, started, busy, start, error, children } = props;
+  const { agents, agentId, listing, onAgent, session, starting, busy, start, error, children } =
+    props;
   const [voices, setVoices] = useState<string[]>([]);
   const [voice, setVoice] = useState("");
   const [speed, setSpeed] = useState("");
@@ -218,11 +299,22 @@ export function SessionsPanel(props: {
   }, [agentId, asks]);
 
   return (
-    <div className="columns">
+    <div className="test-layout" data-session={session}>
       {children}
-      <div className="context">
+      <div className="setup">
         <StartForm
-          {...{ agents, agentId, started, voices, voice, speed, documents, busy }}
+          {...{
+            agents,
+            agentId,
+            listing,
+            session,
+            starting,
+            voices,
+            voice,
+            speed,
+            documents,
+            busy,
+          }}
           errors={[voicesError, documentsError, error]}
           on={{
             agent: onAgent,

@@ -121,7 +121,10 @@ try {
   const page = await browser.newPage();
   await page.addInitScript(probe);
   await page.goto(url);
-  await page.locator("select").selectOption({ label: "Mock interviewer" });
+  await page
+    .getByRole("form", { name: "Start a session" })
+    .getByLabel("Agent", { exact: true })
+    .selectOption({ label: "Mock interviewer" });
   await page.getByRole("button", { name: "Start", exact: true }).click();
 
   const read = () => page.evaluate(() => (window as unknown as { probe: Probe }).probe);
