@@ -177,9 +177,14 @@
       .turn { max-width: min(42rem, 85%); animation: var(--rise); }
       .turn.agent { align-self: flex-start; }
       .turn.you { align-self: flex-end; }
+      /* The rule under the turns of the sessions this one continues. */
+      .lines > .divider { align-self: stretch; margin: 0; border: 0; border-top: 1px solid var(--line); }
       .turn .text { padding: 0.6rem 0.95rem; border-radius: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
       .turn.agent .text { background: var(--subtle); border-bottom-left-radius: 6px; }
       .turn.you .text { color: #fff; background: var(--accent); border-bottom-right-radius: 6px; }
+      /* The turns of the sessions this one continues: muted text on the subtle grey for either side,
+         quiet but at WCAG AA's contrast, above a rule. */
+      .turn.earlier .text { color: var(--muted); background: var(--subtle); }
       .turn .meta { margin: 0.3rem 0.6rem 0; font-size: 0.75rem; font-variant-numeric: tabular-nums; }
       .empty { height: 100%; display: grid; place-content: center; gap: 0.3rem; text-align: center; color: var(--muted); }
       .empty strong { color: var(--text); font-size: 1.05rem; font-weight: 600; }

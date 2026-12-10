@@ -211,3 +211,24 @@ test("both tabs are drawn, the one the hash doesn't name hidden, so a session an
     ["agents", "hidden"],
   ]);
 });
+
+test("the earlier sessions' turns are drawn quiet above a rule, the session's own below it", () => {
+  const html = page([
+    { id: "e1", who: "agent", text: "Tell me about the lamp.", earlier: true },
+    { id: "e2", who: "you", text: "It stayed lit.", earlier: true },
+    { id: "1", who: "agent", text: "We stopped at the lamp." },
+  ]);
+  assert.match(
+    html,
+    /<div class="turn agent earlier"><span class="who sr-only">Mock interviewer, earlier<\/span><div class="text">Tell me about the lamp\.<\/div><\/div><div class="turn you earlier"><span class="who sr-only">You, earlier<\/span><div class="text">It stayed lit\.<\/div><\/div><hr class="divider"\/><div class="turn agent"><span class="who sr-only">Mock interviewer<\/span><div class="text">We stopped at the lamp\.<\/div><\/div>/,
+  );
+  assert.doesNotMatch(page([{ id: "1", who: "you", text: "Hi" }]), /divider|earlier/);
+});
+
+test("with a conversation picked in the start form, the over footer's press says Continue, and sends the form as Start again does", () => {
+  const html = page([], { over: "The session ended." }, { continuing: true });
+  assert.match(
+    html,
+    /<button type="submit" form="start-session" class="primary">Continue<\/button>/,
+  );
+});

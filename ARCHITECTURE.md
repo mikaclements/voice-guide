@@ -35,13 +35,13 @@ Included:
 - Starting and ending sessions.
 - Speaking and interrupting.
 - Reading past sessions back, for the product's server.
+- Continuing a conversation: the user picks up where they stopped, in a new session that carries the earlier ones.
 - Switching agents and being known.
 - Per-stage timing.
 - Publishing an agent through the API: a product's server sends the agent's file with a key that may publish, and it is checked and saved as the agent's next version.
 - Putting an agent on a product: the product's server starts each session with its key, the user's browser talks, and the product's server hears each session once it has ended.
 
 Excluded for now, where it grows next:
-- Continuing a conversation: designed, being built; the user picks up where they stopped, in a new session that carries the earlier ones.
 - Load tests that simulate many users.
 - Embedding for anonymous visitors: a public key in the page, for products whose visitors don't log in.
 - Screen activities: the product's page reaches the agent, and the agent acts on it.

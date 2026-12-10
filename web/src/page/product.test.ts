@@ -101,4 +101,5 @@ test("the form's choices become a start's options, leaving out what is empty", (
     speed: 2,
     session_context: [],
   });
+  assert.deepEqual(startOptions("", "", docs, "s3"), { session_context: docs, continues: "s3" });
 });

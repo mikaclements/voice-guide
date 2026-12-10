@@ -32,12 +32,18 @@ type Document = { name: string; content: string };
 // body is small, so 1 MiB leaves room. Voice's own limit still decides what it takes.
 export const startWithDocumentsLimit = 1_048_576;
 
+type Overrides = {
+  voice?: string;
+  speed?: number;
+  session_context?: Document[];
+  // The newest session of the conversation the start continues.
+  continues?: string;
+};
+
 // What a start may override, as the page sent it, or why it can't be read. Only what voice
 // wouldn't say plainly is checked here; voice checks the rest, and its problem is shown as it is.
-export function overrides(
-  asked: Record<string, unknown>,
-): { voice?: string; speed?: number; session_context?: Document[] } | string {
-  const out: { voice?: string; speed?: number; session_context?: Document[] } = {};
+export function overrides(asked: Record<string, unknown>): Overrides | string {
+  const out: Overrides = {};
   if (asked.voice !== undefined && asked.voice !== "") {
     if (typeof asked.voice !== "string") return "voice must be a string";
     out.voice = asked.voice;
@@ -61,6 +67,10 @@ export function overrides(
       );
     if (!shaped) return "session_context must be a list of {name, content} strings";
     out.session_context = docs.map((d: Document) => ({ name: d.name, content: d.content }));
+  }
+  if (asked.continues !== undefined) {
+    if (typeof asked.continues !== "string") return "continues must be a session ID";
+    out.continues = asked.continues;
   }
   return out;
 }
@@ -120,9 +130,7 @@ export async function sessionRoutes(s: Sessions, req: Incoming, to: Reply): Prom
     return true;
   }
   if (url.pathname === "/sessions") {
-    // The newest page, which is what the page is for; the user is read as a start reads it.
-    const user = encodeURIComponent(await userReference(s));
-    await s.pass(await s.call(`/v1/users/${user}/sessions?limit=20`), to);
+    await listAll(s, to);
     return true;
   }
   if (url.pathname === "/context") {
@@ -137,4 +145,34 @@ export async function sessionRoutes(s: Sessions, req: Incoming, to: Reply): Prom
     return true;
   }
   return false;
+}
+
+// Voice's largest page of a user's sessions.
+const pageSize = 100;
+// At most this many of the user's sessions are read for the page, the newest. Each test start is a
+// session, so the developer's own run into the hundreds; 2,000 is a round guess well past that which
+// still bounds a list at 20 calls to voice and a few megabytes of summaries.
+export const listedMax = 2_000;
+
+// The user's sessions, newest first, page by page up to listedMax, so the page groups each
+// conversation with all its sessions and none drops off past the first page; the user is read as a
+// start reads it. A page voice refuses passes through as it is.
+async function listAll(s: Sessions, to: Reply) {
+  const user = encodeURIComponent(await userReference(s));
+  const sessions: { id: string }[] = [];
+  let before = "";
+  while (sessions.length < listedMax) {
+    const res = await s.call(`/v1/users/${user}/sessions?limit=${pageSize}${before}`);
+    if (!res.ok) {
+      await s.pass(res, to);
+      return;
+    }
+    const page: { id: string }[] = (await res.json()).sessions;
+    sessions.push(...page);
+    if (page.length < pageSize) break;
+    before = `&before=${encodeURIComponent(page[page.length - 1].id)}`;
+  }
+  to.statusCode = 200;
+  to.setHeader("Content-Type", "application/json");
+  to.end(JSON.stringify({ sessions: sessions.slice(0, listedMax) }));
 }

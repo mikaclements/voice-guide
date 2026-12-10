@@ -188,6 +188,7 @@ export function productRoutes(product: Product) {
           session_context: found.documents,
           voice: chosen.voice,
           speed: chosen.speed,
+          continues: chosen.continues,
         });
         return await pass(
           await call("/v1/sessions", {

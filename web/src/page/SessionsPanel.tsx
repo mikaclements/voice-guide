@@ -1,4 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useState } from "react";
+import type { ProblemError } from "../client/api.ts";
 import {
   type Agent,
   contextFor,
@@ -44,12 +45,92 @@ export function length(from: string, to: string): string {
   return m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`;
 }
 
+// The listed sessions as conversations, each its sessions newest first, the conversations ordered
+// by their newest session, as voice lists sessions newest first.
+export function conversations(sessions: PastSession[]): PastSession[][] {
+  const by = new Map<string, PastSession[]>();
+  for (const s of sessions) {
+    const group = by.get(s.conversation);
+    if (group) group.push(s);
+    else by.set(s.conversation, [s]);
+  }
+  return [...by.values()];
+}
+
+// The conversations a start with the agent can continue: only its own, since voice refuses
+// another agent's.
+export const pickable = (sessions: PastSession[], agentId: string) =>
+  conversations(sessions).filter((c) => c[0].agent_id === agentId);
+
+// The session a start continues: the picked conversation's newest, or none for a new one.
+export const continuesFor = (offered: PastSession[][], conversation: string) =>
+  offered.find((c) => c[0].conversation === conversation)?.[0].id;
+
+// What a press of Start continues, from the listed sessions and the pick: the picked conversation's
+// newest session while it is one of the chosen agent's, else none, a new conversation. The form's
+// button, the conversation's own Start again and the start sent all go by this one answer.
+export function pressFor(sessions: PastSession[], agentId: string, conversation: string) {
+  const offered = pickable(sessions, agentId);
+  const continues = continuesFor(offered, conversation);
+  return { offered, continues, continuing: continues !== undefined };
+}
+
+// What the press that starts says: on its way, Continue for a picked conversation, else Start, or
+// Start again once there is a session.
+export function startLabel(
+  session: "none" | "live" | "over",
+  continuing: boolean,
+  starting: boolean,
+) {
+  if (starting) return "Starting…";
+  if (continuing) return "Continue";
+  return session === "none" ? "Start" : "Start again";
+}
+
+// Whether the past sessions are read again after a start, given what it failed with, if anything.
+// A session started is its conversation's newest, and a 409 names a newer one to continue. A start
+// with no answer from voice, a 5xx or the network, may still have started its session: the list
+// stays, so the next press repeats the same start under the same request ID and gets that session
+// back, rather than continuing it under a new one.
+export function relistAfter(failure: unknown): boolean {
+  if (failure === undefined) return true;
+  // Read by its type, not its class, so a copy of the client module loaded apart, as the page's
+  // tests load it, still matches.
+  const type = (failure as Partial<ProblemError> | null)?.type;
+  return type === "/v1/problems/continued-already";
+}
+
+// Whether the past sessions are read again as the session on the page changes: once it is over, its
+// end and summary status have changed.
+export const relistOn = (session: "none" | "live" | "over") => session === "over";
+
+// The conversation's newest summary that was written: a newest session in which the user said
+// nothing writes none, and the one before it stays the conversation's.
+const newestWritten = (c: PastSession[]) =>
+  c.find((s) => s.summary_status === "written" && s.summary?.trim());
+
+// A conversation in the picker: when it was last talked in, and for how long in all, its sessions'
+// lengths added up and read as one span from the epoch.
+function pickerLabel(c: PastSession[]): string {
+  const ran = c.reduce(
+    (ms, s) => ms + (s.ended_at ? Date.parse(s.ended_at) - Date.parse(s.started_at) : 0),
+    0,
+  );
+  const total = length(new Date(0).toISOString(), new Date(ran).toISOString());
+  return `${shortWhen(c[0].started_at)} · ${c[0].ended_at ? total : "still live"}`;
+}
+
 // The id of the start form, so a button elsewhere, the conversation's Start again, sends it.
 export const startFormId = "start-session";
 
 type StartFormProps = {
   agents: Agent[];
   agentId: string;
+  // The chosen agent's conversations to continue, and the one picked, empty for a new one.
+  conversations: PastSession[][];
+  conversation: string;
+  // Whether a start continues the picked conversation.
+  continuing: boolean;
   // Whether the agents are being listed.
   listing: boolean;
   // Whether there is a session on the page, so Start starts another, and whether it is over.
@@ -65,6 +146,7 @@ type StartFormProps = {
   errors: string[];
   on: {
     agent(id: string): void;
+    conversation(id: string): void;
     voice(voice: string): void;
     speed(speed: string): void;
     document(name: string, content: string): void;
@@ -80,6 +162,9 @@ export function StartForm(props: StartFormProps) {
   const {
     agents,
     agentId,
+    conversations,
+    conversation,
+    continuing,
     listing,
     session,
     starting,
@@ -123,7 +208,11 @@ export function StartForm(props: StartFormProps) {
         <select
           id="start-agent"
           value={agentId}
-          onChange={(e) => on.agent(e.target.value)}
+          onChange={(e) => {
+            on.agent(e.target.value);
+            // Another agent's conversations aren't its to continue.
+            on.conversation("");
+          }}
           disabled={busy || !agents.length}
         >
           {!agents.length && (
@@ -137,6 +226,24 @@ export function StartForm(props: StartFormProps) {
         </select>
       </div>
       {agent?.description && <p className="hint agent-note">{agent.description}</p>}
+      <div className="field">
+        <label className="label" htmlFor="start-conversation">
+          Conversation
+        </label>
+        <select
+          id="start-conversation"
+          value={continuing ? conversation : ""}
+          onChange={(e) => on.conversation(e.target.value)}
+          disabled={busy || !agentId}
+        >
+          <option value="">New conversation</option>
+          {conversations.map((c) => (
+            <option key={c[0].conversation} value={c[0].conversation}>
+              {pickerLabel(c)}
+            </option>
+          ))}
+        </select>
+      </div>
       <details className="settings">
         <summary>
           Settings<span className="hint">{settings}</span>
@@ -210,7 +317,7 @@ export function StartForm(props: StartFormProps) {
         className={session === "none" ? "primary" : undefined}
         disabled={busy || badSpeed || !agentId}
       >
-        {starting ? "Starting…" : session === "none" ? "Start" : "Start again"}
+        {startLabel(session, continuing, starting)}
       </button>
     </form>
   );
@@ -225,9 +332,10 @@ type PastSessionsProps = {
   refresh(): void;
 };
 
-// The placeholder user's past sessions, newest first: for each, the agent, when it started and how
-// long it ran, a badge while it is live or its summary isn't written, and the summary's first lines,
-// which a press opens whole.
+// The placeholder user's conversations, each once by its newest session, newest first: for each, the
+// agent, when that session started and how long it ran, how many sessions the conversation holds when
+// more than one, a badge while it is live or its summary isn't written, and the conversation's newest
+// written summary's first lines, which a press opens whole.
 export function PastSessions(props: PastSessionsProps) {
   const { sessions, agentName, loading, error, refresh } = props;
   return (
@@ -242,8 +350,8 @@ export function PastSessions(props: PastSessionsProps) {
       {!error && !loading && !sessions.length && <p className="hint">No past sessions yet.</p>}
       {sessions.length > 0 && (
         <ul className="past-list">
-          {sessions.map((s) => (
-            <Past key={s.id} session={s} agent={agentName(s.agent_id)} />
+          {conversations(sessions).map((c) => (
+            <Past key={c[0].conversation} conversation={c} agent={agentName(c[0].agent_id)} />
           ))}
         </ul>
       )}
@@ -254,11 +362,14 @@ export function PastSessions(props: PastSessionsProps) {
 // A summary's state, when it says more than the summary itself.
 const badges = { pending: "Summary coming", none: "No summary" } as const;
 
-function Past({ session: s, agent }: { session: PastSession; agent: string }) {
+function Past({ conversation: c, agent }: { conversation: PastSession[]; agent: string }) {
   const [open, setOpen] = useState(false);
-  const badge = !s.ended_at
-    ? "Live"
-    : s.summary_status && s.summary_status !== "written" && badges[s.summary_status];
+  const [s] = c;
+  const written = newestWritten(c);
+  // No summary from the newest session leaves the one before it standing, so only a conversation
+  // with none at all says so.
+  const status = s.summary_status === "none" && written ? null : s.summary_status;
+  const badge = !s.ended_at ? "Live" : status && status !== "written" && badges[status];
   const head = (
     <>
       <span className="who">{agent}</span>
@@ -268,10 +379,11 @@ function Past({ session: s, agent }: { session: PastSession; agent: string }) {
           {shortWhen(s.started_at)}
         </time>
         {s.ended_at && ` · ${length(s.started_at, s.ended_at)}`}
+        {c.length > 1 && ` · ${c.length} sessions`}
       </span>
     </>
   );
-  const summary = s.summary?.trim();
+  const summary = written?.summary?.trim();
   return (
     <li className={open ? "past open" : "past"}>
       {summary ? (
@@ -294,7 +406,8 @@ function Past({ session: s, agent }: { session: PastSession; agent: string }) {
 // The sessions panel: it loads the voices, the documents the chosen agent asks for and the past
 // sessions from the page's dev server, and hands a start with the settings to the page's own start.
 // children, the conversation, come first: to the right of the start form and the past sessions on a
-// wide screen, above them on a narrow one, and only once there is a session.
+// wide screen, above them on a narrow one, and only once there is a session; it is told whether a
+// start continues the picked conversation, so its own Start again says so.
 export function SessionsPanel(props: {
   agents: Agent[];
   agentId: string;
@@ -305,10 +418,11 @@ export function SessionsPanel(props: {
   session: "none" | "live" | "over";
   starting: boolean;
   busy: boolean;
-  start(options: StartOptions): void;
+  // Starts a session, resolving with what the start failed with, if anything.
+  start(options: StartOptions): Promise<unknown>;
   // What the last start failed with, shown here beside the form that sent it.
   error: string;
-  children?: ReactNode;
+  children?(continuing: boolean): ReactNode;
 }) {
   const { agents, agentId, listing, onAgent, session, starting, busy, start, error, children } =
     props;
@@ -321,6 +435,8 @@ export function SessionsPanel(props: {
   const [sessions, setSessions] = useState<PastSession[]>([]);
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState("");
+  // The conversation picked to continue, by its ID, so a list read again has its newest session.
+  const [conversation, setConversation] = useState("");
 
   const refresh = useCallback(() => {
     setLoading(true);
@@ -336,6 +452,9 @@ export function SessionsPanel(props: {
   }, []);
 
   useEffect(refresh, [refresh]);
+  useEffect(() => {
+    if (relistOn(session)) refresh();
+  }, [session, refresh]);
   useEffect(() => {
     listVoices().then(setVoices, (e: unknown) => setVoicesError(message(e)));
   }, []);
@@ -358,15 +477,18 @@ export function SessionsPanel(props: {
       current = false;
     };
   }, [agentId, asks]);
+  const { offered, continues, continuing } = pressFor(sessions, agentId, conversation);
 
   return (
     <div className="test-layout" data-session={session}>
-      {children}
+      {children?.(continuing)}
       <div className="setup">
         <StartForm
           {...{
             agents,
             agentId,
+            conversation,
+            continuing,
             listing,
             session,
             starting,
@@ -376,14 +498,19 @@ export function SessionsPanel(props: {
             documents,
             busy,
           }}
+          conversations={offered}
           errors={[voicesError, documentsError, error]}
           on={{
             agent: onAgent,
+            conversation: setConversation,
             voice: setVoice,
             speed: setSpeed,
             document: (name, content) =>
               setDocuments((docs) => docs.map((d) => (d.name === name ? { ...d, content } : d))),
-            start: () => start(startOptions(voice, speed, documents)),
+            start: () =>
+              start(startOptions(voice, speed, documents, continues)).then((failure) => {
+                if (relistAfter(failure)) refresh();
+              }),
           }}
         />
         <PastSessions

@@ -83,7 +83,7 @@ The use cases are the functional requirements. Each one's full text is in its fe
 | [Turns](#turns) | [U2](#u2) Take a turn: speak, and the agent answers out loud | User | Included |
 | [Turns](#turns) | [U3](#u3) Interrupt the agent mid-sentence | User | Included |
 | [Sessions](#sessions) | [U4](#u4) End a session; what was learned is saved in the background | User, background job | Included |
-| [Sessions](#sessions) | [U5](#u5) Continue a conversation | User | Excluded for now |
+| [Sessions](#sessions) | [U5](#u5) Continue a conversation | User | Included |
 | [History](#history) | [U6](#u6) Review past sessions | Product's server | Included |
 | [User context](#user-context) | [U7](#u7) See, correct and delete what voice-guide knows about me | User | Excluded for now |
 | [User context](#user-context) | [U8](#u8) Switch to another agent and have it know me | User | Included |
@@ -97,7 +97,7 @@ The use cases are the functional requirements. Each one's full text is in its fe
 <a id="excluded"></a>
 ### 3.2 Excluded for now
 
-Where voice-guide grows next. None of it is built, and only continuing a conversation is designed yet; the code doesn't implement it, and avoids blocking it where that costs little.
+Where voice-guide grows next. None of it is built or designed yet; the code doesn't implement it, and avoids blocking it where that costs little.
 
 Capabilities:
 - Embedding for anonymous visitors: a public key in the product's page, a list of the sites allowed to use it, and limits per key and per address, for a product whose visitors don't log in; such sessions know no user, so no user context ([D32](#d32)).
@@ -109,7 +109,6 @@ Capabilities:
 - A builder for workspaces' members to create agents ([W1](#w1)).
 - Sharing context with another workspace ([W2](#w2)).
 - Seeing, correcting and deleting what voice-guide knows about the user ([U7](#u7)); until then, nothing writes a correction, and loading already skips a replaced item ([D27](#d27)).
-- Continuing a conversation ([U5](#u5)), designed ([D43](#d43)) and being built; until it is, a new start with the same agent ends the user's live session, and carries its turns for an agent that reads its summaries ([D42](#d42)).
 - Load tests that simulate many users ([O1](#o1)); when they come, they run against fakes ([D28](#d28)), and what they show may change how data is stored.
 
 For production, before anyone outside its maintainers uses voice-guide:

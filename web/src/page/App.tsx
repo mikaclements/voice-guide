@@ -1,11 +1,11 @@
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { at, type Session } from "../client/api.ts";
 import { JoinedSession, type ReplyMeta, type Shown } from "../client/joined.ts";
 import { AgentsTab } from "./AgentsTab.tsx";
 import { StayAwake } from "./awake.ts";
 import { useFollow } from "./follow.ts";
 import { type Agent, listAgents, type StartOptions, startSession } from "./product.ts";
-import { SessionsPanel, startFormId } from "./SessionsPanel.tsx";
+import { SessionsPanel, startFormId, startLabel } from "./SessionsPanel.tsx";
 import { Starter } from "./starting.ts";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -100,7 +100,9 @@ export function App() {
     [],
   );
 
-  async function start(options?: StartOptions) {
+  // Resolves with what the start failed with, if anything, so the panel knows whether to list the
+  // past sessions again.
+  async function start(options?: StartOptions): Promise<unknown> {
     const agent = agents.find((a) => a.id === agentId);
     if (!agent) return;
     setStarting(true);
@@ -125,6 +127,7 @@ export function App() {
       joined.current.join(window.isSecureContext);
     } catch (e) {
       setError(message(e));
+      return e;
     } finally {
       setStarting(false);
     }
@@ -147,21 +150,23 @@ export function App() {
           start={start}
           error={error}
         >
-          <SessionView
-            {...{ agents, listing, session, shown, words, starting, error, wakeNote }}
-            on={{
-              // A failed End shows in the session's notes, and leaves it live to press again.
-              end: act(() => joined.current?.end().catch(() => {})),
-              mute: act(() => joined.current?.mute()),
-              playAfterPress: act(() => joined.current?.playAfterPress()),
-              words: setWords,
-              send: (e) => {
-                e.preventDefault();
-                setError("");
-                if (joined.current?.send(words)) setWords("");
-              },
-            }}
-          />
+          {(continuing) => (
+            <SessionView
+              {...{ agents, listing, session, shown, words, starting, error, wakeNote, continuing }}
+              on={{
+                // A failed End shows in the session's notes, and leaves it live to press again.
+                end: act(() => joined.current?.end().catch(() => {})),
+                mute: act(() => joined.current?.mute()),
+                playAfterPress: act(() => joined.current?.playAfterPress()),
+                words: setWords,
+                send: (e) => {
+                  e.preventDefault();
+                  setError("");
+                  if (joined.current?.send(words)) setWords("");
+                },
+              }}
+            />
+          )}
         </SessionsPanel>
       </div>
       <div hidden={tab !== "agents"} className="agents">
@@ -199,6 +204,8 @@ type SessionViewProps = {
   starting: boolean;
   // What listing the agents or the last start failed with.
   error: string;
+  // Whether the start form continues a conversation, so Start again says Continue.
+  continuing?: boolean;
   // Why the display may turn off during the session, when it may.
   wakeNote?: string;
   on: Record<"end" | "mute" | "playAfterPress", () => void> & {
@@ -224,7 +231,8 @@ export function statusOf(s: Shown): { text: string; tone: Tone } | undefined {
 // box to type in, or once the session is over, why, with Start again. With no session yet, it says
 // how to start one.
 export function SessionView(props: SessionViewProps) {
-  const { agents, listing, session, shown, words, starting, error, wakeNote, on } = props;
+  const { agents, listing, session, shown, words, starting, error, wakeNote, continuing, on } =
+    props;
   const busy = starting || Boolean(shown?.busy);
   const locked = shown?.locked ?? true;
   const agentName = (id: string) => agents.find((a) => a.id === id)?.name ?? id;
@@ -239,6 +247,7 @@ export function SessionView(props: SessionViewProps) {
   const live = Boolean(session && !shown?.over);
   const status = shown && statusOf(shown);
   const notes = [...(shown?.notes ?? []), ...(wakeNote ? [wakeNote] : [])];
+  const lastEarlier = shown?.lines.findLastIndex((l) => l.earlier) ?? -1;
   return (
     <section className="conversation card" aria-label="Conversation" ref={panel}>
       {session && (
@@ -308,14 +317,19 @@ export function SessionView(props: SessionViewProps) {
               )}
             </div>
           )}
-          {shown?.lines.map((l) => (
-            <div className={`turn ${l.who}`} key={l.id}>
-              <span className="who sr-only">
-                {l.who === "you" ? "You" : agentName(session?.agent_id ?? "")}
-              </span>
-              <div className="text">{l.text}</div>
-              {l.meta && <div className="meta">{beneath(l.meta)}</div>}
-            </div>
+          {shown?.lines.map((l, i) => (
+            <Fragment key={l.id}>
+              <div className={l.earlier ? `turn ${l.who} earlier` : `turn ${l.who}`}>
+                <span className="who sr-only">
+                  {l.who === "you" ? "You" : agentName(session?.agent_id ?? "")}
+                  {l.earlier && ", earlier"}
+                </span>
+                <div className="text">{l.text}</div>
+                {l.meta && <div className="meta">{beneath(l.meta)}</div>}
+              </div>
+              {/* A rule under the earlier sessions' turns, where this session's own start. */}
+              {i === lastEarlier && <hr className="divider" />}
+            </Fragment>
           ))}
         </section>
         {paused && (
@@ -354,9 +368,10 @@ export function SessionView(props: SessionViewProps) {
               screen, beside the start form. */}
           {error && <p className="error">{error}</p>}
           <p>{shown.over}</p>
-          {/* Sends the start form, wherever it is on the screen, with its settings. */}
+          {/* Sends the start form, wherever it is on the screen, with its settings and the
+              conversation it continues, if one is picked. */}
           <button type="submit" form={startFormId} className="primary" disabled={busy}>
-            Start again
+            {startLabel("over", Boolean(continuing), false)}
           </button>
         </div>
       )}
