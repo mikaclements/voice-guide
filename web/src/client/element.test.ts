@@ -177,6 +177,39 @@ test("removing the element lets its session go: nothing it hears afterwards is d
   assert.deepEqual(lines(p), []);
 });
 
+test("the earlier sessions' turns are drawn quiet above a rule, the session's own below it", async () => {
+  const p = page();
+  p.f.conversation = async () =>
+    Response.json({
+      sessions: [
+        {
+          id: "s0",
+          started_at: "2026-11-15T09:00:00Z",
+          ended_at: "2026-11-15T09:10:00Z",
+          turns: [{ seq: 1, words: "Hello", reply: "Hi there.", cut: false }],
+        },
+        { id: "s1", started_at: "2026-11-15T10:00:00Z", ended_at: null, turns: [] },
+      ],
+    });
+  p.put();
+  p.el.join({ session: "s1", ticket: "tk1" });
+  await settle();
+  p.part("input").value = "Next";
+  p.part("form").fire("submit");
+  await settle();
+  const parts = p
+    .part("transcript")
+    .children.map((c) => (c as { getAttribute(n: string): string | null }).getAttribute("part"));
+  assert.deepEqual(parts, [
+    "message you earlier",
+    "message agent earlier",
+    "divider",
+    "message you",
+    "message agent",
+  ]);
+  assert.deepEqual(lines(p), ["You Hello", "Agent Hi there.", "", "You Next", "Agent Hello"]);
+});
+
 test("joining again with a new ticket, or another session, lets the old one go, its words never reaching the new box", async () => {
   const p = page();
   p.put();

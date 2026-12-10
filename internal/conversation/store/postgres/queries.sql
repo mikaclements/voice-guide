@@ -98,6 +98,13 @@ WHERE s.workspace_id = @workspace_id AND s.user_id = @user_id AND s.id < @before
 ORDER BY s.id DESC
 LIMIT @page_size;
 
+-- The user's sessions of a conversation up to and including @up_to, oldest first, with only what the
+-- browser's read of its conversation shows: ids are UUIDv7, so id order is start order.
+-- name: ConversationSessions :many
+SELECT id, started_at, ended_at FROM sessions
+WHERE workspace_id = @workspace_id AND user_id = @user_id AND conversation_id = @conversation_id AND id <= @up_to
+ORDER BY id;
+
 -- Ending marks the summary pending and, in the same statement, queues the job that writes it, so the job
 -- exists exactly when the end does; the job that settles the summary's status once the summary's job is
 -- done or failed, so no session stays pending; and, when the workspace has a webhook not stopped, the

@@ -172,6 +172,11 @@ type Sessions interface {
 	// order the sessions started in. Each comes without its session context,
 	// which a list never shows and may be long.
 	ListForUser(ctx context.Context, workspace, user, before uuid.UUID, limit int) ([]Session, error)
+	// OfConversation returns the user's sessions of the conversation in the
+	// workspace that started no later than the session upTo, upTo included,
+	// in the order they started, each with only its ID, conversation, start
+	// and end.
+	OfConversation(ctx context.Context, workspace, user, conversationID, upTo uuid.UUID) ([]Session, error)
 	// End marks the user's session with id in the workspace ended, unless it
 	// already is, its summary pending, and in the same write queues the job
 	// that writes its summary, the job that settles the summary's status once

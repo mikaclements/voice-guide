@@ -21,6 +21,8 @@ export type Reply = {
   stoppedMs?: number;
   // For a turn the user spoke, how long after they finished speaking its first sound went out.
   finishedToSoundMs?: number;
+  // The turn's number in the session, once voice has saved it.
+  seq?: number;
 };
 
 // What a send shows, by message ID: an interrupted reply's last messages come after the next turn's.
@@ -81,7 +83,7 @@ export function transcriptPage(
 
 // Shows on the reply how its turn ended and with which model.
 export function showEnd(page: Page, replyId: string, end: TurnEnd): void {
-  page.update(replyId, (r) => ({ ...r, ended: end.ended, model: end.model }));
+  page.update(replyId, (r) => ({ ...r, ended: end.ended, model: end.model, seq: end.seq }));
 }
 
 // Shows on the reply how its audio went: that it stopped, and how far the user heard it. For a turn

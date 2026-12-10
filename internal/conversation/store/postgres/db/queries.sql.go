@@ -145,6 +145,52 @@ func (q *Queries) AddUserReference(ctx context.Context, arg AddUserReferencePara
 	return user_id, err
 }
 
+const conversationSessions = `-- name: ConversationSessions :many
+SELECT id, started_at, ended_at FROM sessions
+WHERE workspace_id = $1 AND user_id = $2 AND conversation_id = $3 AND id <= $4
+ORDER BY id
+`
+
+type ConversationSessionsParams struct {
+	WorkspaceID    uuid.UUID
+	UserID         uuid.UUID
+	ConversationID uuid.UUID
+	UpTo           uuid.UUID
+}
+
+type ConversationSessionsRow struct {
+	ID        uuid.UUID
+	StartedAt time.Time
+	EndedAt   pgtype.Timestamptz
+}
+
+// The user's sessions of a conversation up to and including @up_to, oldest first, with only what the
+// browser's read of its conversation shows: ids are UUIDv7, so id order is start order.
+func (q *Queries) ConversationSessions(ctx context.Context, arg ConversationSessionsParams) ([]ConversationSessionsRow, error) {
+	rows, err := q.db.Query(ctx, conversationSessions,
+		arg.WorkspaceID,
+		arg.UserID,
+		arg.ConversationID,
+		arg.UpTo,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ConversationSessionsRow
+	for rows.Next() {
+		var i ConversationSessionsRow
+		if err := rows.Scan(&i.ID, &i.StartedAt, &i.EndedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const conversationTurnsBefore = `-- name: ConversationTurnsBefore :many
 SELECT session_id, seq, user_text, agent_text, status, heard_chars, opening FROM (
     SELECT turns.session_id, turns.seq, turns.user_text, turns.agent_text, turns.status, turns.heard_chars, turns.opening,

@@ -72,6 +72,7 @@ var routes = []struct {
 	{"PUT /v1/agents/{id}", "/v1/agents/" + uuid.NewV7().String(), true, false, false, access.PublishAgents},
 	{"POST /v1/sessions", "/v1/sessions", true, false, false, access.RunSessions},
 	{"POST /v1/sessions/{id}/turns", "/v1/sessions/" + session + "/turns", false, true, false, 0},
+	{"GET /v1/sessions/{id}/conversation", "/v1/sessions/" + session + "/conversation", false, true, false, 0},
 	{"POST /v1/sessions/{id}/end", "/v1/sessions/" + session + "/end", true, true, true, access.RunSessions},
 	{"POST /v1/sessions/{id}/audio", "/v1/sessions/" + session + "/audio", false, true, false, 0},
 	{"DELETE /v1/sessions/{id}/audio/{conn}", "/v1/sessions/" + session + "/audio/" + uuid.NewV7().String(), false, true, false, 0},

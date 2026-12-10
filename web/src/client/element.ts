@@ -21,6 +21,8 @@ export const css = `:host { display: block; }
 [part~="transcript"] { max-height: var(--voice-guide-height, 24rem); overflow-y: auto; }
 [part~="message"] { margin: 0.5rem 0; white-space: pre-wrap; }
 [part~="who"] { font-weight: 600; margin-right: 0.4rem; }
+[part~="earlier"] { color: var(--voice-guide-quiet-color, #666); }
+[part~="divider"] { border: 0; border-top: var(--voice-guide-border, 1px solid #ddd); margin: 0.75rem 0; }
 [part~="status"], [part~="note"] { margin: 0.5rem 0; font-size: 0.875em;
   color: var(--voice-guide-quiet-color, #666); }
 form { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
@@ -222,13 +224,15 @@ export function define(open?: typeof openAudio, play?: typeof playAgent): void {
       // who scrolled up to read stays put until they scroll back down.
       const following =
         transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight <= bottomSlack;
-      transcript.replaceChildren(
-        ...(shown?.lines ?? []).map((l) => {
-          const line = this.#make("div", `message ${l.who}`);
-          line.append(this.#make("span", "who", l.who === "you" ? "You" : "Agent"), l.text);
-          return line;
-        }),
-      );
+      const lines = (shown?.lines ?? []).map((l) => {
+        const line = this.#make("div", `message ${l.who}${l.earlier ? " earlier" : ""}`);
+        line.append(this.#make("span", "who", l.who === "you" ? "You" : "Agent"), l.text);
+        return line;
+      });
+      // A rule under the earlier sessions' turns, where this session's own start.
+      const earlier = shown?.lines.findLastIndex((l) => l.earlier) ?? -1;
+      if (earlier >= 0) lines.splice(earlier + 1, 0, this.#make("hr", "divider"));
+      transcript.replaceChildren(...lines);
       if (following) transcript.scrollTop = transcript.scrollHeight;
       const notes = [...(shown?.notes ?? []), shown?.over ?? ""].filter(Boolean);
       this.#part("notes").replaceChildren(...notes.map((n) => this.#make("p", "note", n)));

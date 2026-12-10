@@ -377,6 +377,53 @@ paths:
         "503":
           $ref: "#/components/responses/Unavailable"
 
+  /v1/sessions/{id}/conversation:
+    parameters:
+      - $ref: "#/components/parameters/SessionId"
+    get:
+      operationId: readConversation
+      tags: [Sessions]
+      summary: Read the session's conversation so far
+      description: |
+        The browser reads its conversation with its ticket: each session of the conversation that started before this one, oldest first, then this session itself, each with its finished turns as the user heard them; a turn still in flight is left out, and a later read holds it once it has finished, as the drop-in client reads again when a live turn's `seq` shows one missing after a reload. A session that continues nothing returns itself alone. No summary or summary data, which stay the product's to show, and no cap on the length. Answered only while the session is live; reading again changes nothing.
+      security:
+        - ticket: []
+      responses:
+        "200":
+          description: The conversation so far.
+          headers:
+            Access-Control-Allow-Origin:
+              $ref: "#/components/headers/AnyOrigin"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sessions]
+                properties:
+                  sessions:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ConversationSession"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The session has ended, so its ticket reads nothing more.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: /v1/problems/session-ended
+                title: Session ended
+                status: 409
+                detail: the session has ended; start a new one
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+
   /v1/users/{user}/sessions:
     get:
       operationId: listUserSessions
@@ -1101,6 +1148,25 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/HeardTurn"
+
+    ConversationSession:
+      type: object
+      required: [id, started_at, ended_at, turns]
+      properties:
+        id:
+          type: string
+          format: uuid
+        started_at:
+          type: string
+          format: date-time
+        ended_at:
+          type: [string, "null"]
+          format: date-time
+          description: Null for the session reading, which is live.
+        turns:
+          type: array
+          items:
+            $ref: "#/components/schemas/HeardTurn"
 
     Delivery:
       description: One ended session posted to the workspace's webhook.

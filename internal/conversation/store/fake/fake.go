@@ -204,6 +204,22 @@ func (f *Sessions) ListForUser(_ context.Context, workspace, user, before uuid.U
 	return list, nil
 }
 
+// OfConversation returns the user's sessions of the conversation in the workspace up to and
+// including the session upTo, oldest first, each with only what the database's store reads.
+func (f *Sessions) OfConversation(_ context.Context, workspace, user, conversationID, upTo uuid.UUID) ([]conversation.Session, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var list []conversation.Session
+	for _, s := range f.byRequest {
+		if s.Workspace == workspace && s.User == user && s.ConversationID == conversationID && s.ID.Compare(upTo) <= 0 {
+			list = append(list, conversation.Session{ID: s.ID, Workspace: s.Workspace, User: s.User, ConversationID: s.ConversationID, StartedAt: s.StartedAt, EndedAt: s.EndedAt})
+		}
+	}
+	// UUIDv7 sorts as the time the ID was made.
+	slices.SortFunc(list, func(a, b conversation.Session) int { return a.ID.Compare(b.ID) })
+	return list, nil
+}
+
 // End marks the user's session with id ended, unless it already is,
 // queuing its summary job, and says whether this call ended it.
 func (f *Sessions) End(ctx context.Context, workspace, user, id uuid.UUID) (conversation.Session, bool, error) {

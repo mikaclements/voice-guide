@@ -105,6 +105,35 @@ export function endSession(
   return call<Session>(ticket, fetcher, "POST", `/v1/sessions/${sessionId}/end`);
 }
 
+// One turn as the user heard it: their words, and the reply as far as they heard it, cut when they
+// interrupted it.
+export type HeardTurn = { seq: number; words: string; reply: string; cut: boolean };
+
+// One session of a conversation as the browser reads it: when it ran, and its finished turns.
+export type ConversationSession = {
+  id: string;
+  started_at: string;
+  ended_at: string | null;
+  turns: HeardTurn[];
+};
+
+// Reads the session's conversation so far: each session it continues, oldest first, then the
+// session itself, with every finished turn. Reading changes nothing, so a page reads it again on
+// every reload.
+export async function readConversation(
+  ticket: string,
+  sessionId: string,
+  fetcher: typeof fetch = fetch,
+): Promise<ConversationSession[]> {
+  const read = await call<{ sessions: ConversationSession[] }>(
+    ticket,
+    fetcher,
+    "GET",
+    `/v1/sessions/${sessionId}/conversation`,
+  );
+  return read.sessions;
+}
+
 // The problem voice answers a turn or an audio connection with once the session has ended.
 export const sessionEndedType = "/v1/problems/session-ended";
 

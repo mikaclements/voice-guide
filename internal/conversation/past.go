@@ -127,3 +127,52 @@ func (s *Service) past(ctx context.Context, session Session, reference string) (
 	}
 	return past, nil
 }
+
+// ConversationSession is one session of a conversation as its user's browser
+// reads it: when it started and ended, and its finished turns, never its
+// summary, which stays the product's to show.
+type ConversationSession struct {
+	Session Session
+	Turns   []Turn
+}
+
+// ConversationSoFar returns the conversation of the ticket's session: each of
+// its sessions that started before it, oldest first, then the session itself,
+// each with its finished turns, however many. Only the ticket's holder asks,
+// and only while the session is live: an ended session is ErrSessionEnded, as
+// a turn in it is.
+func (s *Service) ConversationSoFar(ctx context.Context, c access.Caller) ([]ConversationSession, error) {
+	if c.Session == uuid.Nil() {
+		return nil, ErrNoSuchSession
+	}
+	session, found, err := s.sessions.ByID(ctx, c.Workspace, c.User, c.Session)
+	switch {
+	case err != nil:
+		return nil, fmt.Errorf("read the session: %w", err)
+	case !found:
+		return nil, ErrNoSuchSession
+	case session.Ended():
+		return nil, ErrSessionEnded
+	}
+	sessions, err := s.sessions.OfConversation(ctx, c.Workspace, c.User, session.ConversationID, session.ID)
+	if err != nil {
+		return nil, fmt.Errorf("read the conversation's sessions: %w", err)
+	}
+	ids := make([]uuid.UUID, 0, len(sessions))
+	for _, each := range sessions {
+		ids = append(ids, each.ID)
+	}
+	turns, err := s.turns.FinishedOf(ctx, c.Workspace, c.User, ids)
+	if err != nil {
+		return nil, fmt.Errorf("read the conversation's turns: %w", err)
+	}
+	bySession := make(map[uuid.UUID][]Turn, len(sessions))
+	for _, t := range turns {
+		bySession[t.Session] = append(bySession[t.Session], t)
+	}
+	out := make([]ConversationSession, 0, len(sessions))
+	for _, each := range sessions {
+		out = append(out, ConversationSession{Session: each, Turns: bySession[each.ID]})
+	}
+	return out, nil
+}

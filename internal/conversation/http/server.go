@@ -30,6 +30,7 @@ func Register(rt *api.Router, svc *conversation.Service) {
 	rt.HandleTicket("POST /v1/sessions/{id}/turns", svc.TurnDeadline(), s.takeTurn)
 	rt.HandleProduct("GET /v1/users/{user}/sessions", api.RequestTimeout, access.RunSessions, s.listPastSessions)
 	rt.HandleProduct("GET /v1/sessions/{id}", api.RequestTimeout, access.RunSessions, s.readPastSession)
+	rt.HandleTicket("GET /v1/sessions/{id}/conversation", api.RequestTimeout, s.readConversation)
 	rt.HandleSessionEnd("POST /v1/sessions/{id}/end", api.RequestTimeout, access.RunSessions, s.endSession)
 }
 

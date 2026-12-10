@@ -3,7 +3,7 @@
 // same ticket, its transcript, typed turns, End, and the states it ends in. The page's own modules
 // do the work; this wires them with no framework, so the script a product loads carries no React,
 // and the element itself, as voice-guide's own page, only draws what this shows.
-import { endSession as endOnVoice, ProblemError } from "./api.ts";
+import { endSession as endOnVoice, type HeardTurn, ProblemError, readConversation } from "./api.ts";
 import { type Audio, type Closing, openAudio, type Playback, playAgent } from "./audio.ts";
 import {
   afterAudioFailure,
@@ -34,6 +34,10 @@ export const insecureMessage = "voice-guide needs this page served over https";
 const holdMs = 30_000;
 
 type State = {
+  // The turns read when the session was joined: its earlier sessions', each with its session, and
+  // its own finished by then, as after a reload.
+  earlier: { session: string; turn: HeardTurn }[];
+  own: HeardTurn[];
   messages: Message[];
   notes: { error: string; audio: string; microphone: string };
   microphoneOn: boolean;
@@ -76,7 +80,7 @@ function replyMeta(m: Message): ReplyMeta | undefined {
 // with no microphone), whether the agent waits for a press to be heard, what a session over says,
 // and whether a send or End can go now.
 export type Shown = {
-  lines: { id: string; who: "you" | "agent"; text: string; meta?: ReplyMeta }[];
+  lines: Line[];
   notes: string[];
   status: string;
   mute: string;
@@ -86,24 +90,46 @@ export type Shown = {
   busy: boolean;
 };
 
+// One line of the transcript; earlier marks the sessions before this one in its conversation.
+type Line = { id: string; who: "you" | "agent"; text: string; meta?: ReplyMeta; earlier?: true };
+
+// A turn read back, as the lines a live turn shows: an opening has no words, and a reply lost
+// before any text has none.
+function readLines(session: string, t: HeardTurn): Line[] {
+  const lines: Line[] = [];
+  if (t.words) lines.push({ id: `${session}:${t.seq}:you`, who: "you", text: t.words });
+  const reply = t.cut ? `${t.reply} (interrupted)` : t.reply;
+  if (t.reply) lines.push({ id: `${session}:${t.seq}:agent`, who: "agent", text: reply });
+  return lines;
+}
+
 export function view(s: State, interrupts: boolean): Shown {
   const answering = s.messages.some((m) => m.who === "agent" && !m.ended);
   const live = !s.over;
   const mic = s.microphoneOn && live;
   const over = s.over ? overMessages[s.over] : "";
   const { error, audio, microphone } = s.notes;
+  // A turn of the session's own that finished while the page read it arrives live too; the live
+  // one, with what is known of it, is shown, matched by the turn's number.
+  const liveSeqs = new Set(s.messages.map((m) => m.seq));
   return {
-    lines: s.messages.map((m) => {
-      const text = [
-        shownReply(m.text, m.heard) || (m.who === "agent" && !m.ended ? "…" : ""),
-        m.live && "…",
-        m.heard !== undefined && "(interrupted)",
-      ]
-        .filter(Boolean)
-        .join(" ");
-      const meta = m.who === "agent" ? replyMeta(m) : undefined;
-      return { id: m.id, who: m.who, text, ...(meta && { meta }) };
-    }),
+    lines: [
+      ...s.earlier.flatMap(({ session, turn }) =>
+        readLines(session, turn).map((l) => ({ ...l, earlier: true as const })),
+      ),
+      ...s.own.filter((t) => !liveSeqs.has(t.seq)).flatMap((t) => readLines("own", t)),
+      ...s.messages.map((m) => {
+        const text = [
+          shownReply(m.text, m.heard) || (m.who === "agent" && !m.ended ? "…" : ""),
+          m.live && "…",
+          m.heard !== undefined && "(interrupted)",
+        ]
+          .filter(Boolean)
+          .join(" ");
+        const meta = m.who === "agent" ? replyMeta(m) : undefined;
+        return { id: m.id, who: m.who, text, ...(meta && { meta }) };
+      }),
+    ],
     // A refusal's own words, once the session is over, say no more than the line that it is.
     notes: (live ? [error, audio, microphone] : [error]).filter((n) => n && n !== over),
     status: !mic
@@ -151,6 +177,8 @@ export class JoinedSession {
   private readonly open: typeof openAudio;
   private readonly play: typeof playAgent;
   private state: State = {
+    earlier: [],
+    own: [],
     messages: [],
     notes: { error: "", audio: "", microphone: "" },
     microphoneOn: false,
@@ -182,6 +210,10 @@ export class JoinedSession {
   // Whether the agent's opening was asked for over HTTP, which happens once, when the first try at
   // the audio connection fails; each connection that opens asks on its data channel.
   private openedInText = false;
+  // Whether a read of the conversation has answered, and the first live turn number the
+  // conversation was read again for.
+  private readDone = false;
+  private gapAsked = 0;
 
   constructor(
     deps: Joining,
@@ -197,7 +229,10 @@ export class JoinedSession {
     this.turns = this.httpTurns();
     const page: Page = {
       ...transcriptPage(
-        (change) => this.set({ messages: change(this.state.messages) }),
+        (change) => {
+          this.set({ messages: change(this.state.messages) });
+          this.fillGap();
+        },
         (words, why) => {
           if (this.left) return;
           this.deps.giveBack(words);
@@ -215,6 +250,7 @@ export class JoinedSession {
   join(secure: boolean): void {
     if (secure) {
       this.set({});
+      void this.readSoFar();
       void this.connect(reconnectTries);
     } else {
       this.note({ error: insecureMessage });
@@ -341,9 +377,50 @@ export class JoinedSession {
   }
 
   private httpTurns(): Turns {
+    return httpTurns(this.deps.session, this.deps.ticket, this.calledOff(), this.screen);
+  }
+
+  // A turn in flight when the page reloaded is in neither the read nor this page's live stream, which
+  // the old page held; a live turn numbered past the one after the read's last shows the gap, and
+  // the conversation is read again, once for each such turn, to fill it.
+  private fillGap(): void {
+    const live = this.state.messages.flatMap((m) => (m.seq === undefined ? [] : [m.seq]));
+    if (!this.readDone || !live.length) return;
+    const first = Math.min(...live);
+    const lastRead = Math.max(0, ...this.state.own.map((t) => t.seq));
+    if (first <= lastRead + 1 || first <= this.gapAsked) return;
+    this.gapAsked = first;
+    void this.readSoFar();
+  }
+
+  // The session's fetch, called off once the session is let go.
+  private calledOff(): typeof fetch {
     const signal = this.stop.signal;
-    const fetcher: typeof fetch = (path, init) => this.deps.fetcher(path, { ...init, signal });
-    return httpTurns(this.deps.session, this.deps.ticket, fetcher, this.screen);
+    return (path, init) => this.deps.fetcher(path, { ...init, signal });
+  }
+
+  // Reads the conversation so far, so a continued conversation, and the session itself after a
+  // reload, show the turns before the page joined. A read that fails costs only those: the session
+  // goes on showing what arrives live.
+  private async readSoFar(): Promise<void> {
+    try {
+      const sessions = await readConversation(
+        this.deps.ticket,
+        this.deps.session,
+        this.calledOff(),
+      );
+      const own = this.deps.session;
+      this.readDone = true;
+      this.set({
+        earlier: sessions
+          .filter((x) => x.id !== own)
+          .flatMap((x) => x.turns.map((turn) => ({ session: x.id, turn }))),
+        own: sessions.find((x) => x.id === own)?.turns ?? [],
+      });
+      this.fillGap();
+    } catch (e) {
+      if (!this.left) console.warn("voice-guide-session: the conversation so far wasn't read", e);
+    }
   }
 
   private set(change: Partial<State>): void {
