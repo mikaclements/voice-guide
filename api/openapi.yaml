@@ -1122,8 +1122,16 @@ components:
           allOf:
             - $ref: "#/components/schemas/PastSession"
             - type: object
-              required: [turns, turns_left_out]
+              required: [conversation, continues, turns, turns_left_out]
               properties:
+                conversation:
+                  type: string
+                  format: uuid
+                  description: The conversation the session is part of, named by its first session's ID.
+                continues:
+                  type: [string, "null"]
+                  format: uuid
+                  description: The session this one continues; null for a conversation's first.
                 ended_at:
                   type: string
                   format: date-time
@@ -1132,6 +1140,7 @@ components:
                   enum: [written, none]
                 turns:
                   type: array
+                  description: The session's own turns, never those of the sessions it continues.
                   items:
                     $ref: "#/components/schemas/HeardTurn"
                 turns_left_out:

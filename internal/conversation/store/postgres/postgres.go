@@ -146,6 +146,18 @@ func (st *Sessions) Unsummarized(ctx context.Context, workspace, user, agent uui
 	return ids, nil
 }
 
+// SummariesLeftOut returns the IDs of the user's sessions with agent in the
+// workspace whose summaries a start leaves out: in each conversation, those
+// that started before its newest session with a summary written, and every
+// session of conversationID, in the order they started.
+func (st *Sessions) SummariesLeftOut(ctx context.Context, workspace, user, agent, conversationID uuid.UUID) ([]uuid.UUID, error) {
+	ids, err := db.New(st.pool).SummariesLeftOut(ctx, db.SummariesLeftOutParams{WorkspaceID: workspace, UserID: user, AgentID: agent, ConversationID: conversationID})
+	if err != nil {
+		return nil, fmt.Errorf("find the summaries to leave out: %w", err)
+	}
+	return ids, nil
+}
+
 // UserByReference returns the user a product names by reference in the
 // workspace, if a start has added them.
 func (st *Sessions) UserByReference(ctx context.Context, workspace uuid.UUID, reference string) (uuid.UUID, bool, error) {

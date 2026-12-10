@@ -52,6 +52,20 @@ WHERE workspace_id = @workspace_id AND user_id = @user_id AND agent_id = @agent_
   AND (ended_at IS NULL OR summary_status = 'pending')
 ORDER BY id;
 
+-- The sessions whose summaries a start leaves out: in each of the user's conversations with the agent,
+-- those started before its newest session with a summary written, which covers them, and every
+-- session of the conversation the start continues, whose turns it carries. ids are UUIDv7, so id
+-- order is start order.
+-- name: SummariesLeftOut :many
+SELECT s.id FROM sessions s
+WHERE s.workspace_id = @workspace_id AND s.user_id = @user_id AND s.agent_id = @agent_id
+  AND (s.conversation_id = @conversation_id OR EXISTS (
+      SELECT 1 FROM sessions newer
+      WHERE newer.workspace_id = s.workspace_id AND newer.user_id = s.user_id AND newer.conversation_id = s.conversation_id
+        AND newer.id > s.id AND newer.summary_status = 'written'
+  ))
+ORDER BY s.id;
+
 -- A session is read with the session that continued it, if any: one at most, since a session is
 -- continued once.
 -- name: SessionForRequest :one

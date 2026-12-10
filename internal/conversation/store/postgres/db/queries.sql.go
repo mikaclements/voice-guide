@@ -1003,6 +1003,53 @@ func (q *Queries) StopWebhook(ctx context.Context, arg StopWebhookParams) error 
 	return err
 }
 
+const summariesLeftOut = `-- name: SummariesLeftOut :many
+SELECT s.id FROM sessions s
+WHERE s.workspace_id = $1 AND s.user_id = $2 AND s.agent_id = $3
+  AND (s.conversation_id = $4 OR EXISTS (
+      SELECT 1 FROM sessions newer
+      WHERE newer.workspace_id = s.workspace_id AND newer.user_id = s.user_id AND newer.conversation_id = s.conversation_id
+        AND newer.id > s.id AND newer.summary_status = 'written'
+  ))
+ORDER BY s.id
+`
+
+type SummariesLeftOutParams struct {
+	WorkspaceID    uuid.UUID
+	UserID         uuid.UUID
+	AgentID        uuid.UUID
+	ConversationID uuid.UUID
+}
+
+// The sessions whose summaries a start leaves out: in each of the user's conversations with the agent,
+// those started before its newest session with a summary written, which covers them, and every
+// session of the conversation the start continues, whose turns it carries. ids are UUIDv7, so id
+// order is start order.
+func (q *Queries) SummariesLeftOut(ctx context.Context, arg SummariesLeftOutParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, summariesLeftOut,
+		arg.WorkspaceID,
+		arg.UserID,
+		arg.AgentID,
+		arg.ConversationID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const touchSession = `-- name: TouchSession :execrows
 UPDATE sessions SET last_active_at = now()
 WHERE workspace_id = $1 AND user_id = $2 AND id = $3 AND ended_at IS NULL

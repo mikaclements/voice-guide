@@ -90,6 +90,8 @@ type body struct {
 		User         string    `json:"user"`
 		AgentID      string    `json:"agent_id"`
 		AgentVersion int       `json:"agent_version"`
+		Conversation string    `json:"conversation"`
+		Continues    *string   `json:"continues"`
 		StartedAt    time.Time `json:"started_at"`
 		EndedAt      time.Time `json:"ended_at"`
 		Turns        []struct {
@@ -166,6 +168,37 @@ func TestADeliveryCarriesTheSessionItsTurnsAsHeardAndItsSummary(t *testing.T) {
 		t.Errorf("left out %d, summary %v; want none left out and the summary", b.Data.TurnsLeftOut, b.Data.Summary)
 	case strings.Contains(string(posted[0].Body), d.session.User.String()):
 		t.Error("the body holds voice-guide's user ID")
+	}
+}
+
+func TestADeliveryNamesItsConversationAndTheSessionItContinuesWithItsOwnTurnsOnly(t *testing.T) {
+	d := newDelivering(t)
+	next, _, err := d.svc.StartSession(context.Background(), access.Caller{Workspace: workspace, Product: true},
+		conversation.StartRequest{Agent: keeperID, RequestID: uuid.NewV7(), User: "aiko-42", Continues: d.session.ID})
+	if err != nil {
+		t.Fatalf("StartSession continuing: %v", err)
+	}
+	if _, err := d.svc.TakeTurn(context.Background(), d.user, turnIn(next.ID, "And the fog?"), func(string) {}); err != nil {
+		t.Fatalf("TakeTurn: %v", err)
+	}
+	if _, err := d.svc.EndSession(context.Background(), d.user, next.ID); err != nil {
+		t.Fatalf("EndSession: %v", err)
+	}
+	for _, id := range []uuid.UUID{d.session.ID, next.ID} {
+		if err := d.deliver(conversation.DeliveryArgs{Session: id, Delivery: uuid.NewV7()}); err != nil {
+			t.Fatalf("Deliver: %v", err)
+		}
+	}
+	posted := d.poster.Posted()
+	first, continuing := read(t, posted[0]).Data, read(t, posted[1]).Data
+	if first.Conversation != d.session.ID.String() || first.Continues != nil || !strings.Contains(string(posted[0].Body), `"continues":null`) {
+		t.Errorf("the first session's conversation %q, continues %v; want its own ID and null", first.Conversation, first.Continues)
+	}
+	if continuing.Conversation != d.session.ID.String() || continuing.Continues == nil || *continuing.Continues != d.session.ID.String() {
+		t.Errorf("the continuing session's conversation %q, continues %v; want the first session's ID for both", continuing.Conversation, continuing.Continues)
+	}
+	if len(continuing.Turns) != 1 || continuing.Turns[0].Words != "And the fog?" {
+		t.Errorf("the continuing session's turns %+v; want its own turn only", continuing.Turns)
 	}
 }
 

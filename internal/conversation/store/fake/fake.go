@@ -138,6 +138,29 @@ func (f *Sessions) Unsummarized(_ context.Context, workspace, user, agent uuid.U
 	return ids, nil
 }
 
+// SummariesLeftOut returns the IDs of the user's sessions with agent in the workspace that started
+// before their conversation's newest session with a summary written, and every session of
+// conversationID, in the order they started.
+func (f *Sessions) SummariesLeftOut(_ context.Context, workspace, user, agent, conversationID uuid.UUID) ([]uuid.UUID, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	newestWritten := map[uuid.UUID]uuid.UUID{} // by conversation
+	for _, s := range f.byRequest {
+		if s.Workspace == workspace && s.User == user && s.SummaryStatus == conversation.SummaryWritten && s.ID.Compare(newestWritten[s.ConversationID]) > 0 {
+			newestWritten[s.ConversationID] = s.ID
+		}
+	}
+	var ids []uuid.UUID
+	for _, s := range f.byRequest {
+		if s.Workspace == workspace && s.User == user && s.Agent == agent && (s.ConversationID == conversationID || s.ID.Compare(newestWritten[s.ConversationID]) < 0) {
+			ids = append(ids, s.ID)
+		}
+	}
+	// UUIDv7 sorts as the time the ID was made.
+	slices.SortFunc(ids, uuid.UUID.Compare)
+	return ids, nil
+}
+
 // ByID returns the user's session with id in the workspace.
 func (f *Sessions) ByID(_ context.Context, workspace, user, id uuid.UUID) (conversation.Session, bool, error) {
 	f.mu.Lock()

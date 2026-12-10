@@ -524,7 +524,7 @@ func TestARepeatWithDifferentSessionContextIsA422(t *testing.T) {
 // brokenItems is a store of context items whose every read fails.
 type brokenItems struct{}
 
-func (brokenItems) Current(context.Context, uuid.UUID, uuid.UUID, []string, uuid.UUID, int) ([]usercontext.Item, error) {
+func (brokenItems) Current(context.Context, uuid.UUID, uuid.UUID, []string, uuid.UUID, []uuid.UUID, int) ([]usercontext.Item, error) {
 	return nil, errors.New("connection refused by 10.0.0.7:5432")
 }
 
@@ -600,6 +600,10 @@ func (brokenSessions) EndIdle(context.Context, time.Duration) ([]uuid.UUID, erro
 }
 
 func (brokenSessions) Unsummarized(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) ([]uuid.UUID, error) {
+	return nil, errors.New("connection refused by 10.0.0.7:5432")
+}
+
+func (brokenSessions) SummariesLeftOut(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID) ([]uuid.UUID, error) {
 	return nil, errors.New("connection refused by 10.0.0.7:5432")
 }
 

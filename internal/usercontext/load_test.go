@@ -135,6 +135,25 @@ func TestItemsPastTheRowLimitAreNeitherReadNorListedAsLeftOut(t *testing.T) {
 	}
 }
 
+func TestTheSummariesOfTheSessionsNamedAreLeftOutAsIfTheyWerentThere(t *testing.T) {
+	var pairs []string
+	for range 21 { // one past the 20 rows a small limit reads
+		pairs = append(pairs, usercontext.KindSessionSummary, "Practised knots.")
+	}
+	svc, store, ids := itemsOf(pairs...)
+	newest, _ := store.ByID(context.Background(), workspace, sailor, ids[20:])
+	got, err := svc.Load(context.Background(), usercontext.LoadRequest{
+		Workspace: workspace, User: sailor, Agent: keeper, Kinds: []string{usercontext.KindSessionSummary}, MaxChars: 16, LeaveOutSessions: []uuid.UUID{newest[0].Session},
+	})
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	// Left out before the rows are counted, the newest frees a row for the oldest and takes no room.
+	if len(got.Items) != 1 || got.Items[0].ID != ids[19] || len(got.LeftOut) != 19 || slices.Contains(got.LeftOut, ids[20]) || !slices.Contains(got.LeftOut, ids[0]) {
+		t.Errorf("loaded %v, left out %v; want the next newest loaded, the 19 before it left out, the oldest among them, and the newest not listed", got.Items, got.LeftOut)
+	}
+}
+
 func TestARequestUserContextCantAnswerIsRefused(t *testing.T) {
 	svc, _, _ := itemsOf()
 	tests := map[string]usercontext.LoadRequest{

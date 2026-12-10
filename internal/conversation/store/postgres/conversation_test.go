@@ -159,3 +159,47 @@ func TestConversationBeforeReadsTheNewestWholeTurnsOfTheEarlierSessionsOldestFir
 		t.Errorf("another workspace reads %v, want nothing", got)
 	}
 }
+
+func TestSummariesLeftOutAreEachConversationsSessionsBeforeItsNewestWrittenAndAllOfTheOneContinued(t *testing.T) {
+	s, pool := storeWithTwoWorkspaces(t)
+	withPilot(t, pool)
+	ctx := context.Background()
+	settle := func(sess conversation.Session, status conversation.SummaryStatus) {
+		t.Helper()
+		if _, _, err := s.End(ctx, sess.Workspace, sess.User, sess.ID); err != nil {
+			t.Fatalf("End: %v", err)
+		}
+		if err := s.SettleSummary(ctx, sess.Workspace, sess.User, sess.ID, status); err != nil {
+			t.Fatalf("SettleSummary: %v", err)
+		}
+	}
+	tides, _ := start(t, s, sessionOn(workspace, user), uuid.NewV7())
+	settle(tides, conversation.SummaryWritten)
+	tidesNext, _ := start(t, s, continuing(tides), uuid.NewV7())
+	settle(tidesNext, conversation.SummaryWritten)
+	fog, _ := start(t, s, sessionOn(workspace, user), uuid.NewV7())
+	settle(fog, conversation.SummaryWritten)
+	fogNext, _ := start(t, s, continuing(fog), uuid.NewV7()) // the user said nothing in it
+	settle(fogNext, conversation.SummaryNone)
+	// Conversations of two sessions, each written, out of reach: another agent's, another user's and
+	// another workspace's.
+	pilots := sessionOn(workspace, user)
+	pilots.Agent = pilotID
+	for _, first := range []conversation.Session{pilots, sessionOn(workspace, uuid.NewV7()), sessionOn(elsewhere, user)} {
+		saved, _ := start(t, s, first, uuid.NewV7())
+		settle(saved, conversation.SummaryWritten)
+		next := continuing(saved)
+		next.Agent = saved.Agent
+		later, _ := start(t, s, next, uuid.NewV7())
+		settle(later, conversation.SummaryWritten)
+	}
+
+	got, err := s.SummariesLeftOut(ctx, workspace, user, keeperID, uuid.Nil())
+	if err != nil || !slices.Equal(got, []uuid.UUID{tides.ID}) {
+		t.Errorf("SummariesLeftOut for a new conversation = %v, %v; want the tides' first session only, %v", got, err, tides.ID)
+	}
+	got, err = s.SummariesLeftOut(ctx, workspace, user, keeperID, tides.ConversationID)
+	if err != nil || !slices.Equal(got, []uuid.UUID{tides.ID, tidesNext.ID}) {
+		t.Errorf("SummariesLeftOut continuing the tides = %v, %v; want both its sessions, %v and %v", got, err, tides.ID, tidesNext.ID)
+	}
+}

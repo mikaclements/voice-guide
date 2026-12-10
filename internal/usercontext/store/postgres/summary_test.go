@@ -63,7 +63,7 @@ func TestAnAgentReadsOnlyTheSummariesItWroteAndEveryAgentAnotherKind(t *testing.
 	}
 	add(t, pool, workspace, sailor, otherKind, "Likes the night watch.", uuid.Nil())
 	for agent, want := range map[uuid.UUID][]string{keeper: {"Covered knots.", "Likes the night watch."}, captain: {"Covered the crossing.", "Likes the night watch."}} {
-		got, err := s.Current(context.Background(), workspace, sailor, []string{usercontext.KindSessionSummary, otherKind}, agent, 20)
+		got, err := s.Current(context.Background(), workspace, sailor, []string{usercontext.KindSessionSummary, otherKind}, agent, nil, 20)
 		if c := contents(got); err != nil || len(c) != 2 || !containsAll(c, want) {
 			t.Errorf("agent %s read %q, %v; want %q", agent, c, err, want)
 		}
@@ -165,8 +165,33 @@ func TestAtMostTheLimitOfEachKindIsReadNewestFirst(t *testing.T) {
 			t.Fatalf("AddSummary: %v", err)
 		}
 	}
-	got, err := s.Current(ctx, workspace, sailor, []string{usercontext.KindSessionSummary, otherKind}, keeper, 2)
+	got, err := s.Current(ctx, workspace, sailor, []string{usercontext.KindSessionSummary, otherKind}, keeper, nil, 2)
 	if c := contents(got); err != nil || len(c) != 3 || !containsAll(c, []string{"Newest.", "Older.", "Likes the night watch."}) {
 		t.Errorf("Current = %q, %v; want the two newest summaries and the other kind's item, each kind held to the limit", c, err)
+	}
+}
+
+func TestTheSummariesOfTheSessionsLeftOutAreSkippedBeforeTheLimitIsCounted(t *testing.T) {
+	s, pool := storeWithTwoUsers(t)
+	ctx := context.Background()
+	add(t, pool, workspace, sailor, otherKind, "Likes the night watch.", uuid.Nil())
+	var sessions []uuid.UUID
+	for i, content := range []string{"Oldest.", "Older.", "Newest."} {
+		it := summaryOf(uuid.NewV7(), keeper, content)
+		it.SessionEnded = time.Now().Add(time.Duration(i) * time.Minute)
+		if _, _, err := s.AddSummary(ctx, it); err != nil {
+			t.Fatalf("AddSummary: %v", err)
+		}
+		sessions = append(sessions, it.Session)
+	}
+	elsewhereSummary := summaryOf(uuid.NewV7(), keeper, "Another workspace's.")
+	elsewhereSummary.Workspace = elsewhere
+	if _, _, err := s.AddSummary(ctx, elsewhereSummary); err != nil {
+		t.Fatalf("AddSummary: %v", err)
+	}
+
+	got, err := s.Current(ctx, workspace, sailor, []string{usercontext.KindSessionSummary, otherKind}, keeper, []uuid.UUID{sessions[2]}, 2)
+	if c := contents(got); err != nil || len(c) != 3 || !containsAll(c, []string{"Older.", "Oldest.", "Likes the night watch."}) {
+		t.Errorf("Current = %q, %v; want the two summaries not left out, the other kind's item, and nothing of another workspace", c, err)
 	}
 }

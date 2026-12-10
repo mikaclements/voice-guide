@@ -156,6 +156,11 @@ type Sessions interface {
 	// workspace that are live or whose summary is still pending, in the order
 	// they started.
 	Unsummarized(ctx context.Context, workspace, user, agent uuid.UUID) ([]uuid.UUID, error)
+	// SummariesLeftOut returns the IDs of the user's sessions with agent in
+	// the workspace whose summaries a start leaves out: in each conversation,
+	// those that started before its newest session with a summary written,
+	// and every session of conversationID, in the order they started.
+	SummariesLeftOut(ctx context.Context, workspace, user, agent, conversationID uuid.UUID) ([]uuid.UUID, error)
 	// ByID returns the user's session with id in the workspace, if any.
 	ByID(ctx context.Context, workspace, user, id uuid.UUID) (Session, bool, error)
 	// InWorkspace returns the session with id in the workspace, whichever
@@ -284,6 +289,8 @@ func (s *Service) Session(ctx context.Context, c access.Caller, id uuid.UUID) (S
 // summary is still coming, so it knows what the user just said; unless it
 // continues a conversation, when it carries that conversation's sessions
 // instead, whatever the agent reads, since the user chose to go on with it.
+// It loads at most one summary per conversation, the newest written, and
+// none of the conversation it continues.
 func (s *Service) StartSession(ctx context.Context, c access.Caller, r StartRequest) (Session, bool, error) {
 	agent, requestID := r.Agent, r.RequestID
 	if err := checkUserReference(r.User); err != nil {
@@ -366,7 +373,16 @@ func (s *Service) StartSession(ctx context.Context, c access.Caller, r StartRequ
 			return Session{}, false, fmt.Errorf("read the sessions to carry: %w", err)
 		}
 	}
-	items, err := s.loadUserContext(ctx, c, version.ID, version.Reads)
+	// A conversation's newest summary covers the sessions before it, and the conversation a start
+	// continues is carried whole, so their summaries would only take the room of others'. Read
+	// after the carried sessions, a summary written in between is loaded, carried or both.
+	var leaveOut []uuid.UUID
+	if newReference == "" && slices.Contains(version.Reads, usercontext.KindSessionSummary) {
+		if leaveOut, err = s.sessions.SummariesLeftOut(ctx, c.Workspace, c.User, agent, conversation); err != nil {
+			return Session{}, false, fmt.Errorf("read the summaries to leave out: %w", err)
+		}
+	}
+	items, err := s.loadUserContext(ctx, c, version.ID, version.Reads, leaveOut)
 	if err != nil {
 		return Session{}, false, err
 	}
@@ -435,14 +451,17 @@ func sameRequest(s Session, r StartRequest) error {
 }
 
 // loadUserContext returns the IDs of what user context loads of kinds for
-// agent, which reads only its own session summaries. An agent that reads
-// nothing doesn't ask, so it starts even while user context is down.
-func (s *Service) loadUserContext(ctx context.Context, c access.Caller, agent uuid.UUID, kinds []string) ([]uuid.UUID, error) {
+// agent, which reads only its own session summaries, none of the sessions in
+// leaveOut. An agent that reads nothing doesn't ask, so it starts even while
+// user context is down.
+func (s *Service) loadUserContext(ctx context.Context, c access.Caller, agent uuid.UUID, kinds []string, leaveOut []uuid.UUID) ([]uuid.UUID, error) {
 	items := []uuid.UUID{}
 	if len(kinds) == 0 {
 		return items, nil
 	}
-	loaded, err := s.userContext.Load(ctx, usercontext.LoadRequest{Workspace: c.Workspace, User: c.User, Agent: agent, Kinds: kinds, MaxChars: s.settings.UserContextChars})
+	loaded, err := s.userContext.Load(ctx, usercontext.LoadRequest{
+		Workspace: c.Workspace, User: c.User, Agent: agent, Kinds: kinds, MaxChars: s.settings.UserContextChars, LeaveOutSessions: leaveOut,
+	})
 	if errors.Is(err, usercontext.ErrBadRequest) {
 		// A request user context can't answer is a fault here, not an outage.
 		return nil, fmt.Errorf("load the user's context: %w", err)
