@@ -26,6 +26,33 @@ func TestAStartContinuingASessionNamesItAndANullStartsANewConversation(t *testin
 	}
 }
 
+func TestAContinueIsReadWithItsConversationAndTheSessionsEitherSide(t *testing.T) {
+	f := newProductFixture(t)
+	rec := f.startContinuing(keeperID, "aiko-42", "null")
+	if rec.Code != nethttp.StatusCreated {
+		t.Fatalf("start continuing null: %d %s", rec.Code, rec.Body)
+	}
+	first := decode[startReply](t, rec)
+	rec = f.startContinuing(keeperID, "aiko-42", `"`+first.ID+`"`)
+	if rec.Code != nethttp.StatusCreated {
+		t.Fatalf("continue: %d %s", rec.Code, rec.Body)
+	}
+	second := decode[startReply](t, rec)
+
+	read := func(id string) pastSession {
+		return decode[pastSession](t, f.send("GET", "/v1/sessions/"+id, f.product, ""))
+	}
+	if got := read(first.ID); got.Conversation != first.ID || got.Continues != nil || got.ContinuedBy == nil || *got.ContinuedBy != second.ID {
+		t.Errorf("first = %+v; want its own conversation, continuing nothing, continued by %s", got, second.ID)
+	}
+	if got := read(second.ID); got.Conversation != first.ID || got.Continues == nil || *got.Continues != first.ID || got.ContinuedBy != nil {
+		t.Errorf("second = %+v; want the first's conversation, continuing it, continued by nothing", got)
+	}
+	if listed := f.list(t, "aiko-42", "").Sessions; len(listed) != 2 || listed[0].Conversation != first.ID || listed[1].ContinuedBy == nil {
+		t.Errorf("list = %+v; want both sessions with their conversation and who continued the first", listed)
+	}
+}
+
 func TestAStartContinuingAnotherAgentsSessionIs422OfItsOwnType(t *testing.T) {
 	f := newProductFixture(t)
 	_, keepers := f.start(t, "aiko-42", uuid.NewV7())

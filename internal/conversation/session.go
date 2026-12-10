@@ -28,9 +28,10 @@ type Session struct {
 	// ConversationID is the ID of the conversation's first session, this
 	// one's own unless it continues one.
 	ConversationID uuid.UUID
-	// Continues is the session this one continues: the nil UUID for a
-	// conversation's first.
-	Continues uuid.UUID
+	// Continues is the session this one continues, and ContinuedBy the one
+	// that continued it: the nil UUID when there is none.
+	Continues   uuid.UUID
+	ContinuedBy uuid.UUID
 	// ContextItems are the IDs, in order, of what the session loaded about the
 	// user; any instance rebuilds the same prompt from them on every turn.
 	ContextItems []uuid.UUID

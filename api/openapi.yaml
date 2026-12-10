@@ -419,7 +419,7 @@ paths:
                   sessions:
                     type: array
                     items:
-                      $ref: "#/components/schemas/PastSession"
+                      $ref: "#/components/schemas/ListedSession"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -1071,9 +1071,29 @@ components:
           type: [object, "null"]
           additionalProperties: true
 
-    PastSessionWithTurns:
+    ListedSession:
+      description: A session as its product lists or reads it, with the conversation it is part of.
       allOf:
         - $ref: "#/components/schemas/PastSession"
+        - type: object
+          required: [conversation, continues, continued_by]
+          properties:
+            conversation:
+              type: string
+              format: uuid
+              description: The conversation the session is part of, named by its first session's ID.
+            continues:
+              type: [string, "null"]
+              format: uuid
+              description: The session this one continues; null for a conversation's first.
+            continued_by:
+              type: [string, "null"]
+              format: uuid
+              description: The session that continued this one; null for a conversation's newest. A list showing each conversation once skips the sessions where it is set.
+
+    PastSessionWithTurns:
+      allOf:
+        - $ref: "#/components/schemas/ListedSession"
         - type: object
           required: [turns]
           properties:

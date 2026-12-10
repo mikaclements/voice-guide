@@ -105,6 +105,11 @@ func (f *Sessions) Start(_ context.Context, s conversation.Session, requestID uu
 			return conversation.Session{}, false, &conversation.ContinuedAlreadyError{By: other.ID}
 		}
 	}
+	if continued, ok := f.find(s.Workspace, s.Continues); ok {
+		c := f.byRequest[continued]
+		c.ContinuedBy = s.ID
+		f.byRequest[continued] = c
+	}
 	s.StartedAt = f.now()
 	f.byRequest[key] = s
 	for k, other := range f.byRequest {

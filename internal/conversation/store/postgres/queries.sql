@@ -21,13 +21,14 @@ RETURNING user_id;
 
 -- A repeat of the same request inserts nothing; the caller then reads the session it made. A second
 -- continue of one session is refused by the unique index on the session continued, which is checked
--- after the request's, so a repeat of a continue gets its session back.
+-- after the request's, so a repeat of a continue gets its session back. Nothing has continued a session
+-- just added.
 -- name: AddSession :one
 INSERT INTO sessions (id, workspace_id, user_id, agent_id, agent_version, request_id, context_item_ids, session_context, voice, speed, carried_session_ids, conversation_id, continues_session_id)
 VALUES (@id, @workspace_id, @user_id, @agent_id, @agent_version, @request_id, @context_item_ids, @session_context, @voice, @speed, @carried_session_ids, @conversation_id, @continues_session_id)
 ON CONFLICT (workspace_id, user_id, request_id) DO NOTHING
 RETURNING id, workspace_id, user_id, agent_id, agent_version, context_item_ids, session_context, voice, speed, started_at, ended_at, summary_status, summary_data, carried_session_ids,
-          conversation_id, continues_session_id;
+          conversation_id, continues_session_id, NULL::uuid AS continued_by;
 
 -- The session that continued a session, read once a continue of it is refused.
 -- name: SessionContinuing :one
@@ -51,30 +52,36 @@ WHERE workspace_id = @workspace_id AND user_id = @user_id AND agent_id = @agent_
   AND (ended_at IS NULL OR summary_status = 'pending')
 ORDER BY id;
 
+-- A session is read with the session that continued it, if any: one at most, since a session is
+-- continued once.
 -- name: SessionForRequest :one
-SELECT id, workspace_id, user_id, agent_id, agent_version, context_item_ids, session_context, voice, speed, started_at, ended_at, summary_status, summary_data, carried_session_ids,
-       conversation_id, continues_session_id FROM sessions
-WHERE workspace_id = @workspace_id AND user_id = @user_id AND request_id = @request_id;
+SELECT s.id, s.workspace_id, s.user_id, s.agent_id, s.agent_version, s.context_item_ids, s.session_context, s.voice, s.speed, s.started_at, s.ended_at, s.summary_status,
+       s.summary_data, s.carried_session_ids, s.conversation_id, s.continues_session_id, later.id AS continued_by
+FROM sessions s LEFT JOIN sessions later ON later.workspace_id = s.workspace_id AND later.continues_session_id = s.id
+WHERE s.workspace_id = @workspace_id AND s.user_id = @user_id AND s.request_id = @request_id;
 
 -- name: SessionByID :one
-SELECT id, workspace_id, user_id, agent_id, agent_version, context_item_ids, session_context, voice, speed, started_at, ended_at, summary_status, summary_data, carried_session_ids,
-       conversation_id, continues_session_id FROM sessions
-WHERE workspace_id = @workspace_id AND user_id = @user_id AND id = @id;
+SELECT s.id, s.workspace_id, s.user_id, s.agent_id, s.agent_version, s.context_item_ids, s.session_context, s.voice, s.speed, s.started_at, s.ended_at, s.summary_status,
+       s.summary_data, s.carried_session_ids, s.conversation_id, s.continues_session_id, later.id AS continued_by
+FROM sessions s LEFT JOIN sessions later ON later.workspace_id = s.workspace_id AND later.continues_session_id = s.id
+WHERE s.workspace_id = @workspace_id AND s.user_id = @user_id AND s.id = @id;
 
 -- A product's server names no user, so its reads find a session by its workspace alone.
 -- name: SessionInWorkspace :one
-SELECT id, workspace_id, user_id, agent_id, agent_version, context_item_ids, session_context, voice, speed, started_at, ended_at, summary_status, summary_data, carried_session_ids,
-       conversation_id, continues_session_id FROM sessions
-WHERE workspace_id = @workspace_id AND id = @id;
+SELECT s.id, s.workspace_id, s.user_id, s.agent_id, s.agent_version, s.context_item_ids, s.session_context, s.voice, s.speed, s.started_at, s.ended_at, s.summary_status,
+       s.summary_data, s.carried_session_ids, s.conversation_id, s.continues_session_id, later.id AS continued_by
+FROM sessions s LEFT JOIN sessions later ON later.workspace_id = s.workspace_id AND later.continues_session_id = s.id
+WHERE s.workspace_id = @workspace_id AND s.id = @id;
 
 -- A page of the user's sessions, newest first: ids are UUIDv7, so id order is start order, and
 -- @before, the last id of the page before, is where this one starts.
 -- A list reads no session's documents, which may be long and which nothing listing them uses.
 -- name: SessionsOfUser :many
-SELECT id, workspace_id, user_id, agent_id, agent_version, context_item_ids, '[]'::jsonb AS session_context, voice, speed, started_at, ended_at, summary_status, summary_data, carried_session_ids,
-       conversation_id, continues_session_id FROM sessions
-WHERE workspace_id = @workspace_id AND user_id = @user_id AND id < @before
-ORDER BY id DESC
+SELECT s.id, s.workspace_id, s.user_id, s.agent_id, s.agent_version, s.context_item_ids, '[]'::jsonb AS session_context, s.voice, s.speed, s.started_at, s.ended_at, s.summary_status,
+       s.summary_data, s.carried_session_ids, s.conversation_id, s.continues_session_id, later.id AS continued_by
+FROM sessions s LEFT JOIN sessions later ON later.workspace_id = s.workspace_id AND later.continues_session_id = s.id
+WHERE s.workspace_id = @workspace_id AND s.user_id = @user_id AND s.id < @before
+ORDER BY s.id DESC
 LIMIT @page_size;
 
 -- Ending marks the summary pending and, in the same statement, queues the job that writes it, so the job

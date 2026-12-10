@@ -31,6 +31,27 @@ func TestASessionIsSavedInItsConversationAndReadWithTheSessionItContinues(t *tes
 	}
 }
 
+func TestEveryReadOfASessionShowsTheSessionThatContinuedIt(t *testing.T) {
+	s, _ := storeWithTwoWorkspaces(t)
+	ctx := context.Background()
+	first, _ := start(t, s, sessionOn(workspace, user), uuid.NewV7())
+	second, _ := start(t, s, continuing(first), uuid.NewV7())
+	byID, _, err := s.ByID(ctx, workspace, user, first.ID)
+	inWorkspace, _, err2 := s.InWorkspace(ctx, workspace, first.ID)
+	listed, err3 := s.ListForUser(ctx, workspace, user, uuid.Nil(), 10)
+	if err := errors.Join(err, err2, err3); err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	for name, got := range map[string]conversation.Session{"ByID": byID, "InWorkspace": inWorkspace, "ListForUser": listed[1]} {
+		if got.ID != first.ID || got.ContinuedBy != second.ID {
+			t.Errorf("%s = %+v; want the first session, continued by %v", name, got, second.ID)
+		}
+	}
+	if listed[0].ID != second.ID || listed[0].ContinuedBy != uuid.Nil() {
+		t.Errorf("the continuing session listed = %+v; want it continued by none", listed[0])
+	}
+}
+
 func TestARepeatOfAContinueGetsItsSessionBackBeforeTheIndexOnTheSessionContinuedIsChecked(t *testing.T) {
 	s, _ := storeWithTwoWorkspaces(t)
 	first, _ := start(t, s, sessionOn(workspace, user), uuid.NewV7())

@@ -326,7 +326,7 @@ func sessionFrom(r db.SessionForRequestRow) (conversation.Session, error) {
 		ID: r.ID, Workspace: r.WorkspaceID, User: r.UserID, Agent: r.AgentID, AgentVersion: int(r.AgentVersion),
 		ContextItems: r.ContextItemIds, SessionContext: blocks, CarriedSessions: r.CarriedSessionIds, Voice: r.Voice, Speed: r.Speed, StartedAt: r.StartedAt, EndedAt: timeOrZero(r.EndedAt),
 		SummaryStatus: conversation.SummaryStatus(r.SummaryStatus.String), SummaryData: r.SummaryData,
-		ConversationID: r.ConversationID, Continues: idOrNil(r.ContinuesSessionID),
+		ConversationID: r.ConversationID, Continues: idOrNil(r.ContinuesSessionID), ContinuedBy: idOrNil(r.ContinuedBy),
 	}, nil
 }
 
