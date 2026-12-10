@@ -99,6 +99,17 @@ func (f *Sessions) Start(_ context.Context, s conversation.Session, requestID uu
 	if existing, ok := f.byRequest[key]; ok {
 		return existing, false, nil
 	}
+	// A session is continued once, as the database's unique index holds.
+	for _, other := range f.byRequest {
+		if s.Continues != uuid.Nil() && other.Continues == s.Continues {
+			return conversation.Session{}, false, &conversation.ContinuedAlreadyError{By: other.ID}
+		}
+	}
+	if continued, ok := f.find(s.Workspace, s.Continues); ok {
+		c := f.byRequest[continued]
+		c.ContinuedBy = s.ID
+		f.byRequest[continued] = c
+	}
 	s.StartedAt = f.now()
 	f.byRequest[key] = s
 	for k, other := range f.byRequest {
@@ -299,6 +310,22 @@ func (f *Sessions) turned(id uuid.UUID) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.active[id] = f.now()
+}
+
+// ofConversation returns the IDs of the user's sessions of the conversation in the workspace that
+// started before the session before, in the order they started.
+func (f *Sessions) ofConversation(workspace, user, conversationID, before uuid.UUID) []uuid.UUID {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var ids []uuid.UUID
+	for _, s := range f.byRequest {
+		if s.Workspace == workspace && s.User == user && s.ConversationID == conversationID && s.ID.Compare(before) < 0 {
+			ids = append(ids, s.ID)
+		}
+	}
+	// UUIDv7 sorts as the time the ID was made.
+	slices.SortFunc(ids, uuid.UUID.Compare)
+	return ids
 }
 
 // find returns the key of the session with id in the workspace. The caller holds mu.

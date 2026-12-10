@@ -23,6 +23,9 @@ type pastSession struct {
 	StartedAt    time.Time  `json:"started_at"`
 	EndedAt      *time.Time `json:"ended_at"`
 	Summary      *string    `json:"summary"`
+	Conversation string     `json:"conversation"`
+	Continues    *string    `json:"continues"`
+	ContinuedBy  *string    `json:"continued_by"`
 	Turns        []struct {
 		Seq   int    `json:"seq"`
 		Words string `json:"words"`

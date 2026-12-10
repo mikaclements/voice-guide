@@ -199,6 +199,8 @@ paths:
         Starts a session for the user the product names, or returns the one the same `request_id` started, so a retry after a lost reply starts nothing new. Each reply carries a fresh ticket for the session, which expires when the session's first ticket would have. The reply is never cached.
 
         A new session ends the user's live session with the same agent, as ending it would, so a user talks to an agent in one session at a time; their sessions with other agents carry on. For an agent that reads its session summaries, the new session's prompt holds what was said in the user's sessions with the agent whose summary isn't written yet, the newest part within a character limit.
+
+        A start naming `continues` continues that session's conversation: the new session is part of it, and its prompt holds what was said in the conversation's earlier sessions, the newest part within the same limit, for any agent, and nothing of the user's other sessions. Only the conversation's newest session can be continued, and only with its own agent.
       security:
         - productKey: [run_sessions]
       requestBody:
@@ -233,7 +235,42 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
-          $ref: "#/components/responses/NotFound"
+          description: No such agent, or no such session of the user's to continue in the workspace, told the same whether it is missing or another's.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                unknownAgent:
+                  summary: An agent the workspace doesn't have
+                  value:
+                    type: about:blank
+                    title: Not Found
+                    status: 404
+                continuesUnknown:
+                  summary: A session to continue that isn't the user's in the workspace
+                  value:
+                    type: /v1/problems/continues-unknown
+                    title: Unknown session to continue
+                    status: 404
+        "409":
+          description: The session named in `continues` was continued already, by the session `continued_by` names; a conversation is continued from its newest session.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - type: object
+                    required: [continued_by]
+                    properties:
+                      continued_by:
+                        type: string
+                        format: uuid
+              example:
+                type: /v1/problems/continued-already
+                title: Session continued already
+                status: 409
+                continued_by: 01a1de8a-0000-7000-8000-0000000000e2
         "413":
           $ref: "#/components/responses/TooLarge"
         "422":
@@ -266,6 +303,12 @@ paths:
                   value:
                     type: /v1/problems/unknown-voice
                     title: Unknown voice
+                    status: 422
+                continuesOtherAgent:
+                  summary: A session to continue that is another agent's
+                  value:
+                    type: /v1/problems/continues-other-agent
+                    title: Session to continue is another agent's
                     status: 422
         "500":
           $ref: "#/components/responses/ServerError"
@@ -376,7 +419,7 @@ paths:
                   sessions:
                     type: array
                     items:
-                      $ref: "#/components/schemas/PastSession"
+                      $ref: "#/components/schemas/ListedSession"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -873,7 +916,7 @@ components:
         request_id:
           type: string
           format: uuid
-          description: Made by the product's server for each start. A repeat must carry the same `agent_id` and `session_context`.
+          description: Made by the product's server for each start. A repeat must carry the same `agent_id`, `session_context` and `continues`.
         user:
           type: string
           minLength: 1
@@ -893,6 +936,10 @@ components:
           minimum: 0.5
           maximum: 2
           description: How fast, `1` being the voice's own pace.
+        continues:
+          type: [string, "null"]
+          format: uuid
+          description: The user's session with the same agent whose conversation the new session continues, the conversation's newest. Absent or null starts a new conversation.
 
     Session:
       type: object
@@ -1024,9 +1071,29 @@ components:
           type: [object, "null"]
           additionalProperties: true
 
-    PastSessionWithTurns:
+    ListedSession:
+      description: A session as its product lists or reads it, with the conversation it is part of.
       allOf:
         - $ref: "#/components/schemas/PastSession"
+        - type: object
+          required: [conversation, continues, continued_by]
+          properties:
+            conversation:
+              type: string
+              format: uuid
+              description: The conversation the session is part of, named by its first session's ID.
+            continues:
+              type: [string, "null"]
+              format: uuid
+              description: The session this one continues; null for a conversation's first.
+            continued_by:
+              type: [string, "null"]
+              format: uuid
+              description: The session that continued this one; null for a conversation's newest. A list showing each conversation once skips the sessions where it is set.
+
+    PastSessionWithTurns:
+      allOf:
+        - $ref: "#/components/schemas/ListedSession"
         - type: object
           required: [turns]
           properties:

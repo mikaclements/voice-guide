@@ -96,6 +96,8 @@ type startJSON struct {
 	// voice's own pace.
 	Voice string   `json:"voice"`
 	Speed *float64 `json:"speed"`
+	// The conversation's newest session, to continue that conversation; absent or null starts a new one.
+	Continues uuid.UUID `json:"continues"`
 }
 
 // blockJSON is a named block of text: session context or screen input.
@@ -148,15 +150,16 @@ func (s *server) startSession(w http.ResponseWriter, r *http.Request, c access.C
 		return
 	}
 	if err != nil || in.AgentID == uuid.Nil() || in.RequestID == uuid.Nil() {
-		s.api.Problem(w, r, http.StatusBadRequest, "the body must be a JSON object with agent_id and request_id, each a UUID, and optional session_context, a list of name and content, voice, a string, and speed, a number")
+		s.api.Problem(w, r, http.StatusBadRequest, "the body must be a JSON object with agent_id and request_id, each a UUID, and optional session_context, a list of name and content, voice, a string, speed, a number, and continues, a session ID")
 		return
 	}
-	req := conversation.StartRequest{Agent: in.AgentID, RequestID: in.RequestID, User: in.User, Voice: in.Voice, Speed: in.Speed}
+	req := conversation.StartRequest{Agent: in.AgentID, RequestID: in.RequestID, User: in.User, Voice: in.Voice, Speed: in.Speed, Continues: in.Continues}
 	for _, b := range in.SessionContext {
 		req.SessionContext = append(req.SessionContext, conversation.SessionContextBlock(b))
 	}
 	started, isNew, err := s.svc.StartSession(r.Context(), c, req)
 	var mismatch *conversation.SessionContextMismatchError
+	var continued *conversation.ContinuedAlreadyError
 	switch {
 	case errors.Is(err, conversation.ErrUserReference):
 		s.api.Problem(w, r, http.StatusBadRequest, err.Error())
@@ -174,6 +177,18 @@ func (s *server) startSession(w http.ResponseWriter, r *http.Request, c access.C
 		return
 	case errors.Is(err, conversation.ErrNoSuchAgent):
 		s.api.Problem(w, r, http.StatusNotFound, "no such agent")
+		return
+	case errors.Is(err, conversation.ErrContinuesUnknown):
+		s.api.TypedProblem(w, r, http.StatusNotFound, continuesUnknown, "Unknown session to continue", "no such session of the user's to continue")
+		return
+	case errors.Is(err, conversation.ErrContinuesOtherAgent):
+		s.api.TypedProblem(w, r, http.StatusUnprocessableEntity, continuesOtherAgent, "Session to continue is another agent's", err.Error())
+		return
+	case errors.As(err, &continued):
+		s.api.Reply(w, r, http.StatusConflict, "application/problem+json", continuedAlreadyJSON{
+			Type: continuedAlready, Title: "Session continued already", Status: http.StatusConflict,
+			Detail: "only a conversation's newest session can be continued", ContinuedBy: continued.By,
+		})
 		return
 	case errors.As(err, &mismatch):
 		s.api.TypedProblem(w, r, http.StatusUnprocessableEntity, sessionContextMismatch, "Session context doesn't match the agent", mismatch.Error())
@@ -244,6 +259,17 @@ func (s *server) endSession(w http.ResponseWriter, r *http.Request, c access.Cal
 	s.api.Reply(w, r, http.StatusOK, "application/json", s.sessionReply(ended))
 }
 
+// continuedAlreadyJSON is the problem details for a session continued already,
+// with the session that continued it as an extension member, as RFC 9457
+// allows, so a product with a stale list continues that one instead.
+type continuedAlreadyJSON struct {
+	Type        string    `json:"type"`
+	Title       string    `json:"title"`
+	Status      int       `json:"status"`
+	Detail      string    `json:"detail"`
+	ContinuedBy uuid.UUID `json:"continued_by"`
+}
+
 // The problem types, for errors a client must tell apart from another with
 // the same status. A client compares the type as sent; resolved against the
 // API's address, each names where its documentation is to be served.
@@ -252,6 +278,13 @@ const (
 	requestReused          = "/v1/problems/request-reused"
 	voiceSettings          = "/v1/problems/voice-settings"
 	unknownVoice           = "/v1/problems/unknown-voice"
+	// A session to continue that isn't the user's in the workspace, told apart from the 404 for an
+	// unknown agent.
+	continuesUnknown = "/v1/problems/continues-unknown"
+	// A session to continue that is another agent's, told apart from the other 422s of a start.
+	continuesOtherAgent = "/v1/problems/continues-other-agent"
+	// A session another start continued first, told apart from the 409s of a session's turns.
+	continuedAlready = "/v1/problems/continued-already"
 	// A repeat of a turn, told apart from the 409 for another turn in flight, which a client
 	// may send again once that turn ends.
 	turnRepeated = "/v1/problems/turn-repeated"

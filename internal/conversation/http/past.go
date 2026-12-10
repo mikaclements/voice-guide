@@ -17,10 +17,15 @@ import (
 // voice-guide's user ID. A session still live has no end, summary, summary
 // status or summary data, all null.
 type pastSessionJSON struct {
-	ID           uuid.UUID  `json:"id"`
-	User         string     `json:"user"`
-	AgentID      uuid.UUID  `json:"agent_id"`
-	AgentVersion int        `json:"agent_version"`
+	ID           uuid.UUID `json:"id"`
+	User         string    `json:"user"`
+	AgentID      uuid.UUID `json:"agent_id"`
+	AgentVersion int       `json:"agent_version"`
+	// The conversation is its first session's ID; the session this one continues and the one that
+	// continued it are each null when there is none.
+	Conversation uuid.UUID  `json:"conversation"`
+	Continues    *uuid.UUID `json:"continues"`
+	ContinuedBy  *uuid.UUID `json:"continued_by"`
 	StartedAt    time.Time  `json:"started_at"`
 	EndedAt      *time.Time `json:"ended_at"`
 	Summary      *string    `json:"summary"`
@@ -31,8 +36,14 @@ type pastSessionJSON struct {
 
 func pastReply(p conversation.PastSession) pastSessionJSON {
 	out := pastSessionJSON{
-		ID: p.Session.ID, User: p.Reference, AgentID: p.Session.Agent, AgentVersion: p.Session.AgentVersion,
+		ID: p.Session.ID, User: p.Reference, AgentID: p.Session.Agent, AgentVersion: p.Session.AgentVersion, Conversation: p.Session.ConversationID,
 		StartedAt: p.Session.StartedAt.UTC(), Summary: p.Summary, SummaryData: p.Session.SummaryData,
+	}
+	if p.Session.Continues != uuid.Nil() {
+		out.Continues = &p.Session.Continues
+	}
+	if p.Session.ContinuedBy != uuid.Nil() {
+		out.ContinuedBy = &p.Session.ContinuedBy
 	}
 	if p.Session.Ended() {
 		ended := p.Session.EndedAt.UTC()

@@ -38,13 +38,15 @@ func storeWithTwoWorkspaces(t *testing.T) (*postgres.Sessions, *pgxpool.Pool) {
 	return postgres.NewSessions(pool), pool
 }
 
-// sessionOn builds a new session for the user on version 1 of the workspace's agent.
+// sessionOn builds a new session for the user on version 1 of the workspace's agent, the first of
+// its conversation.
 func sessionOn(ws, u uuid.UUID) conversation.Session {
 	agent := keeperID
 	if ws == elsewhere {
 		agent = captainID
 	}
-	return conversation.Session{ID: uuid.NewV7(), Workspace: ws, User: u, Agent: agent, AgentVersion: 1}
+	id := uuid.NewV7()
+	return conversation.Session{ID: id, Workspace: ws, User: u, Agent: agent, AgentVersion: 1, ConversationID: id}
 }
 
 func start(t *testing.T, s *postgres.Sessions, sess conversation.Session, request uuid.UUID) (conversation.Session, bool) {

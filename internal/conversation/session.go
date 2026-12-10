@@ -17,14 +17,21 @@ import (
 	"github.com/mikaclements/voice-guide/internal/usercontext"
 )
 
-// Session is one conversation between a user and one agent version. It keeps
-// the version it started on, whatever is published later.
+// Session is one sitting of a conversation between a user and one agent
+// version. It keeps the version it started on, whatever is published later.
 type Session struct {
 	ID           uuid.UUID
 	Workspace    uuid.UUID
 	User         uuid.UUID
 	Agent        uuid.UUID
 	AgentVersion int
+	// ConversationID is the ID of the conversation's first session, this
+	// one's own unless it continues one.
+	ConversationID uuid.UUID
+	// Continues is the session this one continues, and ContinuedBy the one
+	// that continued it: the nil UUID when there is none.
+	Continues   uuid.UUID
+	ContinuedBy uuid.UUID
 	// ContextItems are the IDs, in order, of what the session loaded about the
 	// user; any instance rebuilds the same prompt from them on every turn.
 	ContextItems []uuid.UUID
@@ -34,7 +41,8 @@ type Session struct {
 	// CarriedSessions are the IDs, in the order they started, of the user's
 	// earlier sessions with the agent that were live, or whose summary was
 	// still coming, when this one started: every turn's prompt holds their
-	// turns, which nothing else gives it yet.
+	// turns, which nothing else gives it yet. None for a session that
+	// continues a conversation, which carries that conversation instead.
 	CarriedSessions []uuid.UUID
 	// Voice and Speed are what every reply in the session is spoken in, chosen
 	// when it started; empty and 0 for a session started before they were kept.
@@ -68,6 +76,9 @@ type StartRequest struct {
 	// and nil leave it to them. A repeat of a start keeps the first one's.
 	Voice string
 	Speed *float64
+	// Continues is the session whose conversation the new one continues; the
+	// nil UUID starts a new conversation.
+	Continues uuid.UUID
 }
 
 // maxUserReference bounds a user reference, in characters: room for any ID a
@@ -83,9 +94,35 @@ var ErrUserReference = errors.New("bad user reference")
 var ErrUserUnavailable = errors.New("the user couldn't be looked up")
 
 // ErrRequestReused reports a request ID that already started a session for a
-// different request, with another agent or different session context: a
-// repeat must ask for the same thing as the first request.
+// different request, with another agent, different session context or
+// another session continued: a repeat must ask for the same thing as the
+// first request.
 var ErrRequestReused = errors.New("the request ID already started a session")
+
+// ErrContinuesUnknown reports a session to continue the caller can't reach:
+// unknown, another user's or another workspace's, all alike, so a caller
+// learns nothing about sessions outside its reach. Nothing was saved.
+var ErrContinuesUnknown = errors.New("no such session to continue")
+
+// ErrContinuesOtherAgent reports a session to continue that is another
+// agent's: a conversation stays with one agent, as each reads back only its
+// own sessions. Nothing was saved.
+var ErrContinuesOtherAgent = errors.New("the session to continue is another agent's")
+
+// ErrContinuedAlready reports a start that continues a session another start
+// has continued: a session is continued once. Nothing was saved.
+var ErrContinuedAlready = errors.New("the session has been continued already")
+
+// ContinuedAlreadyError is ErrContinuedAlready naming the session that
+// continued the one named, By, so a product with a stale list can continue
+// the conversation from its newest session.
+type ContinuedAlreadyError struct{ By uuid.UUID }
+
+func (e *ContinuedAlreadyError) Error() string {
+	return ErrContinuedAlready.Error() + ", by session " + e.By.String()
+}
+
+func (e *ContinuedAlreadyError) Unwrap() error { return ErrContinuedAlready }
 
 // ErrNoSuchAgent reports an agent the caller can't start a session with:
 // unknown or another workspace's. Both look alike, so a caller learns nothing
@@ -111,7 +148,9 @@ type Sessions interface {
 	// unless a start that committed meanwhile added it, whose user the session
 	// is then for. A new session ends, in the same write and as End does, every
 	// other live session of its user with its agent in the workspace, those a
-	// start committed meanwhile included; a repeat ends nothing.
+	// start committed meanwhile included; a repeat ends nothing. It returns a
+	// *ContinuedAlreadyError naming the session that continues s.Continues,
+	// saving nothing, when there is one.
 	Start(ctx context.Context, s Session, requestID uuid.UUID, reference string) (Session, bool, error)
 	// Unsummarized returns the IDs of the user's sessions with agent in the
 	// workspace that are live or whose summary is still pending, in the order
@@ -242,7 +281,9 @@ func (s *Service) Session(ctx context.Context, c access.Caller, id uuid.UUID) (S
 // session ends the user's other live sessions with the agent, as EndSession
 // does: a user talks to an agent in one conversation at a time, and a start
 // means the last one is over. It carries the turns of those, and of any whose
-// summary is still coming, so it knows what the user just said.
+// summary is still coming, so it knows what the user just said; unless it
+// continues a conversation, when it carries that conversation's sessions
+// instead, whatever the agent reads, since the user chose to go on with it.
 func (s *Service) StartSession(ctx context.Context, c access.Caller, r StartRequest) (Session, bool, error) {
 	agent, requestID := r.Agent, r.RequestID
 	if err := checkUserReference(r.User); err != nil {
@@ -293,6 +334,22 @@ func (s *Service) StartSession(ctx context.Context, c access.Caller, r StartRequ
 	if err := checkSessionContext(r.SessionContext, version.SessionContext, version.SummaryDocuments, s.settings.SessionContextChars); err != nil {
 		return Session{}, false, err
 	}
+	id := uuid.NewV7()
+	conversation := id
+	if r.Continues != uuid.Nil() {
+		// Looked up as the user's, so another user's session and another
+		// workspace's are refused as one that doesn't exist.
+		continued, found, err := s.sessions.ByID(ctx, c.Workspace, c.User, r.Continues)
+		switch {
+		case err != nil:
+			return Session{}, false, fmt.Errorf("read the session to continue: %w", err)
+		case !found:
+			return Session{}, false, ErrContinuesUnknown
+		case continued.Agent != agent:
+			return Session{}, false, ErrContinuesOtherAgent
+		}
+		conversation = continued.ConversationID
+	}
 	if err := s.checkVoiceOffered(ctx, r.Voice); err != nil {
 		return Session{}, false, err
 	}
@@ -301,9 +358,10 @@ func (s *Service) StartSession(ctx context.Context, c access.Caller, r StartRequ
 	// them, nor of others whose summary is still coming: it carries their
 	// turns instead. They are read before loading, so a summary written in
 	// between is loaded, carried or both, never neither. They stand in for
-	// summaries, so only an agent that reads its summaries carries them.
+	// summaries, so only an agent that reads its summaries carries them, and
+	// a session that continues a conversation carries that one alone.
 	carried := []uuid.UUID{}
-	if newReference == "" && slices.Contains(version.Reads, usercontext.KindSessionSummary) {
+	if newReference == "" && r.Continues == uuid.Nil() && slices.Contains(version.Reads, usercontext.KindSessionSummary) {
 		if carried, err = s.sessions.Unsummarized(ctx, c.Workspace, c.User, agent); err != nil {
 			return Session{}, false, fmt.Errorf("read the sessions to carry: %w", err)
 		}
@@ -314,11 +372,13 @@ func (s *Service) StartSession(ctx context.Context, c access.Caller, r StartRequ
 	}
 	voice, speed := s.voiceOf(r, version)
 	started, isNew, err := s.sessions.Start(ctx, Session{
-		ID:              uuid.NewV7(),
+		ID:              id,
 		Workspace:       c.Workspace,
 		User:            c.User,
 		Agent:           agent,
 		AgentVersion:    version.Number,
+		ConversationID:  conversation,
+		Continues:       r.Continues,
 		ContextItems:    items,
 		SessionContext:  slices.Clone(r.SessionContext),
 		CarriedSessions: carried,
@@ -360,14 +420,16 @@ func checkUserReference(reference string) error {
 }
 
 // sameRequest refuses a repeat that asks for something other than what
-// started s: another agent, or session context that differs in any name or
-// content, or in order.
+// started s: another agent, session context that differs in any name or
+// content, or in order, or another session continued, or none.
 func sameRequest(s Session, r StartRequest) error {
 	switch {
 	case s.Agent != r.Agent:
 		return fmt.Errorf("%w with another agent", ErrRequestReused)
 	case !slices.Equal(s.SessionContext, r.SessionContext):
 		return fmt.Errorf("%w with different session context", ErrRequestReused)
+	case s.Continues != r.Continues:
+		return fmt.Errorf("%w continuing another session", ErrRequestReused)
 	}
 	return nil
 }
