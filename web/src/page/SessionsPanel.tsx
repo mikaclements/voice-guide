@@ -15,8 +15,34 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const slowest = 0.5;
 const fastest = 2;
 
-// A time as voice gives it, in UTC and to the second, so the list reads the same anywhere.
-const when = (t: string) => `${t.replace("T", " ").slice(0, 19)} UTC`;
+// A time as voice gives it, in UTC and to the second, as logs and the database show it.
+const utc = (t: string) => `${t.replace("T", " ").slice(0, 19)} UTC`;
+
+// A time as the list shows it, on the clock where the page is read (or timeZone's): the time alone
+// today, the day and time this year, the date and time before that.
+export function shortWhen(t: string, now = new Date(), timeZone?: string): string {
+  const at = new Date(t);
+  const day = (d: Date) => d.toLocaleDateString("en-CA", { timeZone });
+  const time = at.toLocaleTimeString("en-GB", { timeZone, hour: "2-digit", minute: "2-digit" });
+  if (day(at) === day(now)) return `Today ${time}`;
+  const thisYear = day(at).slice(0, 4) === day(now).slice(0, 4);
+  const date = at.toLocaleDateString("en-GB", {
+    timeZone,
+    day: "numeric",
+    month: "short",
+    ...(!thisYear && { year: "numeric" }),
+  });
+  return `${date} ${time}`;
+}
+
+// How long a session ran, to the second under a minute and to the minute after.
+export function length(from: string, to: string): string {
+  const s = Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 1000));
+  if (s < 60) return `${s} s`;
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} min`;
+  return m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`;
+}
 
 // The id of the start form, so a button elsewhere, the conversation's Start again, sends it.
 export const startFormId = "start-session";
@@ -199,8 +225,9 @@ type PastSessionsProps = {
   refresh(): void;
 };
 
-// The placeholder user's past sessions, newest first, each a block of its own: what it was, and its
-// summary beneath with the summary's own paragraphs and line breaks.
+// The placeholder user's past sessions, newest first: for each, the agent, when it started and how
+// long it ran, a badge while it is live or its summary isn't written, and the summary's first lines,
+// which a press opens whole.
 export function PastSessions(props: PastSessionsProps) {
   const { sessions, agentName, loading, error, refresh } = props;
   return (
@@ -213,20 +240,54 @@ export function PastSessions(props: PastSessionsProps) {
       </div>
       {error && <p className="error">{error}</p>}
       {!error && !loading && !sessions.length && <p className="hint">No past sessions yet.</p>}
-      {sessions.map((s) => (
-        <article className="past" key={s.id}>
-          <div>
-            <span className="who">{agentName(s.agent_id)}</span>
-            <span className="meta">
-              started {when(s.started_at)}
-              {s.ended_at ? `, ended ${when(s.ended_at)}` : ", still live"}
-              {s.summary_status && ` · summary ${s.summary_status}`}
-            </span>
-          </div>
-          {s.summary && <div className="summary">{s.summary.trim()}</div>}
-        </article>
-      ))}
+      {sessions.length > 0 && (
+        <ul className="past-list">
+          {sessions.map((s) => (
+            <Past key={s.id} session={s} agent={agentName(s.agent_id)} />
+          ))}
+        </ul>
+      )}
     </section>
+  );
+}
+
+// A summary's state, when it says more than the summary itself.
+const badges = { pending: "Summary coming", none: "No summary" } as const;
+
+function Past({ session: s, agent }: { session: PastSession; agent: string }) {
+  const [open, setOpen] = useState(false);
+  const badge = !s.ended_at
+    ? "Live"
+    : s.summary_status && s.summary_status !== "written" && badges[s.summary_status];
+  const head = (
+    <>
+      <span className="who">{agent}</span>
+      {badge && <span className={badge === "Live" ? "badge live" : "badge"}>{badge}</span>}
+      <span className="when">
+        <time dateTime={s.started_at} title={`Started ${utc(s.started_at)}`}>
+          {shortWhen(s.started_at)}
+        </time>
+        {s.ended_at && ` · ${length(s.started_at, s.ended_at)}`}
+      </span>
+    </>
+  );
+  const summary = s.summary?.trim();
+  return (
+    <li className={open ? "past open" : "past"}>
+      {summary ? (
+        <button
+          type="button"
+          className="past-head"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {head}
+        </button>
+      ) : (
+        <div className="past-head">{head}</div>
+      )}
+      {summary && <div className="summary">{summary}</div>}
+    </li>
   );
 }
 
