@@ -80,21 +80,23 @@ FROM (
     FROM user_context.context_items i
     WHERE i.workspace_id = $1 AND i.user_id = $2 AND i.kind = ANY($3::text[])
       AND (i.kind <> 'session_summary' OR i.agent_id = $4::uuid)
+      AND (i.source_session_id IS NULL OR i.source_session_id <> ALL($5::uuid[]))
       AND NOT EXISTS (
           SELECT 1 FROM user_context.context_items newer
           WHERE newer.replaces = i.id AND newer.workspace_id = $1
       )
 ) c
-WHERE c.place <= $5::integer
+WHERE c.place <= $6::integer
 ORDER BY coalesce(c.source_ended_at, c.created_at) DESC, c.id DESC
 `
 
 type CurrentItemsParams struct {
-	WorkspaceID uuid.UUID
-	UserID      uuid.UUID
-	Kinds       []string
-	AgentID     uuid.UUID
-	MaxRows     int32
+	WorkspaceID      uuid.UUID
+	UserID           uuid.UUID
+	Kinds            []string
+	AgentID          uuid.UUID
+	LeaveOutSessions []uuid.UUID
+	MaxRows          int32
 }
 
 type CurrentItemsRow struct {
@@ -114,14 +116,16 @@ type CurrentItemsRow struct {
 // another's, and no user reads another's.
 // An item replaced by a newer one is no longer current, so loading never shows it. A session summary
 // is read only by the agent that wrote it, and ordered by when its session ended, so the latest
-// session's comes first even when an older one's was saved later. At most @max_rows of each kind,
-// the newest, are read, so a start never reads every summary a user ever had.
+// session's comes first even when an older one's was saved later. The summaries of the sessions in
+// @leave_out_sessions are skipped before the rows are counted, as if they weren't there. At most
+// @max_rows of each kind, the newest, are read, so a start never reads every summary a user ever had.
 func (q *Queries) CurrentItems(ctx context.Context, arg CurrentItemsParams) ([]CurrentItemsRow, error) {
 	rows, err := q.db.Query(ctx, currentItems,
 		arg.WorkspaceID,
 		arg.UserID,
 		arg.Kinds,
 		arg.AgentID,
+		arg.LeaveOutSessions,
 		arg.MaxRows,
 	)
 	if err != nil {

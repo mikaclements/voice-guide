@@ -32,8 +32,9 @@ func (f *Items) Add(it usercontext.Item) {
 }
 
 // Current returns the user's items of the given kinds in the workspace that no
-// other item replaces, newest first, the session summaries only those agent wrote.
-func (f *Items) Current(_ context.Context, workspace, user uuid.UUID, kinds []string, agent uuid.UUID, limit int) ([]usercontext.Item, error) {
+// other item replaces, newest first, the session summaries only those agent
+// wrote and none of the sessions in leaveOut.
+func (f *Items) Current(_ context.Context, workspace, user uuid.UUID, kinds []string, agent uuid.UUID, leaveOut []uuid.UUID, limit int) ([]usercontext.Item, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	replaced := map[uuid.UUID]bool{}
@@ -44,7 +45,7 @@ func (f *Items) Current(_ context.Context, workspace, user uuid.UUID, kinds []st
 	}
 	var out []usercontext.Item
 	for _, it := range slices.Backward(f.items) {
-		ours := it.Kind != usercontext.KindSessionSummary || it.Agent == agent
+		ours := it.Kind != usercontext.KindSessionSummary || (it.Agent == agent && !slices.Contains(leaveOut, it.Session))
 		if it.Workspace == workspace && it.User == user && slices.Contains(kinds, it.Kind) && !replaced[it.ID] && ours {
 			out = append(out, it)
 		}

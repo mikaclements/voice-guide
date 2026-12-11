@@ -9,9 +9,15 @@ export type Started = Session & { ticket: string };
 
 // A document of session context: what the product knows about the user, by name.
 export type Document = { name: string; content: string };
-// What a start may set beyond the agent: the voice and speed the replies are spoken in, and the
-// documents to send in place of the placeholder user's files of the same names.
-export type StartOptions = { voice?: string; speed?: number; session_context?: Document[] };
+// What a start may set beyond the agent: the voice and speed the replies are spoken in, the
+// documents to send in place of the placeholder user's files of the same names, and the newest
+// session of the conversation it continues.
+export type StartOptions = {
+  voice?: string;
+  speed?: number;
+  session_context?: Document[];
+  continues?: string;
+};
 // A session as voice lists it afterwards.
 export type PastSession = {
   id: string;
@@ -22,6 +28,10 @@ export type PastSession = {
   summary: string | null;
   // Null while the session is live.
   summary_status: "pending" | "written" | "none" | null;
+  // The conversation, named by its first session, and the sessions before and after this one in it.
+  conversation: string;
+  continues: string | null;
+  continued_by: string | null;
 };
 
 export async function listAgents(fetcher: typeof fetch = fetch): Promise<Agent[]> {
@@ -45,12 +55,19 @@ export function startSession(
 }
 
 // The options a start sends from the form: a voice or speed left empty is left out, so the agent's
-// own applies, and the speed, typed as text, is a number.
-export function startOptions(voice: string, speed: string, documents: Document[]): StartOptions {
+// own applies, the speed, typed as text, is a number, and continues only when a conversation is
+// picked.
+export function startOptions(
+  voice: string,
+  speed: string,
+  documents: Document[],
+  continues = "",
+): StartOptions {
   return {
     ...(voice && { voice }),
     ...(speed.trim() && { speed: Number(speed) }),
     session_context: documents,
+    ...(continues && { continues }),
   };
 }
 

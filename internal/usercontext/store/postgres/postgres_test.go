@@ -62,7 +62,7 @@ func insert(pool *pgxpool.Pool, id, ws, user uuid.UUID, kind, content string, re
 
 func current(t *testing.T, s *postgres.Items, ws, user uuid.UUID, kinds ...string) []usercontext.Item {
 	t.Helper()
-	got, err := s.Current(context.Background(), ws, user, kinds, keeper, 20)
+	got, err := s.Current(context.Background(), ws, user, kinds, keeper, nil, 20)
 	if err != nil {
 		t.Fatalf("Current: %v", err)
 	}
@@ -215,7 +215,7 @@ func TestAReplacementReadsBackTheItemItReplaced(t *testing.T) {
 			t.Errorf("item %s replaces %s, want %s", it.Content, it.Replaces, want)
 		}
 	}
-	current, err := s.Current(context.Background(), workspace, sailor, []string{otherKind}, keeper, 20)
+	current, err := s.Current(context.Background(), workspace, sailor, []string{otherKind}, keeper, nil, 20)
 	if err != nil || len(current) != 1 || current[0].Replaces != first {
 		t.Errorf("Current = %+v, %v; want the replacement, saying what it replaced", current, err)
 	}

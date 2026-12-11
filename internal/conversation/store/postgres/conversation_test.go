@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/mikaclements/voice-guide/internal/access"
 	"github.com/mikaclements/voice-guide/internal/conversation"
 	"github.com/mikaclements/voice-guide/internal/conversation/store/postgres"
 )
@@ -157,5 +158,108 @@ func TestConversationBeforeReadsTheNewestWholeTurnsOfTheEarlierSessionsOldestFir
 	}
 	if got, _ := turns.ConversationBefore(context.Background(), elsewhere, user, first.ID, third.ID, 1000); len(got) != 0 {
 		t.Errorf("another workspace reads %v, want nothing", got)
+	}
+}
+
+func TestSummariesLeftOutAreEachConversationsSessionsBeforeItsNewestWrittenAndAllOfTheOneContinued(t *testing.T) {
+	s, pool := storeWithTwoWorkspaces(t)
+	withPilot(t, pool)
+	ctx := context.Background()
+	settle := func(sess conversation.Session, status conversation.SummaryStatus) {
+		t.Helper()
+		if _, _, err := s.End(ctx, sess.Workspace, sess.User, sess.ID); err != nil {
+			t.Fatalf("End: %v", err)
+		}
+		if err := s.SettleSummary(ctx, sess.Workspace, sess.User, sess.ID, status); err != nil {
+			t.Fatalf("SettleSummary: %v", err)
+		}
+	}
+	tides, _ := start(t, s, sessionOn(workspace, user), uuid.NewV7())
+	settle(tides, conversation.SummaryWritten)
+	tidesNext, _ := start(t, s, continuing(tides), uuid.NewV7())
+	settle(tidesNext, conversation.SummaryWritten)
+	fog, _ := start(t, s, sessionOn(workspace, user), uuid.NewV7())
+	settle(fog, conversation.SummaryWritten)
+	fogNext, _ := start(t, s, continuing(fog), uuid.NewV7()) // the user said nothing in it
+	settle(fogNext, conversation.SummaryNone)
+	// Conversations of two sessions, each written, out of reach: another agent's, another user's and
+	// another workspace's.
+	pilots := sessionOn(workspace, user)
+	pilots.Agent = pilotID
+	for _, first := range []conversation.Session{pilots, sessionOn(workspace, uuid.NewV7()), sessionOn(elsewhere, user)} {
+		saved, _ := start(t, s, first, uuid.NewV7())
+		settle(saved, conversation.SummaryWritten)
+		next := continuing(saved)
+		next.Agent = saved.Agent
+		later, _ := start(t, s, next, uuid.NewV7())
+		settle(later, conversation.SummaryWritten)
+	}
+
+	got, err := s.SummariesLeftOut(ctx, workspace, user, keeperID, uuid.Nil())
+	if err != nil || !slices.Equal(got, []uuid.UUID{tides.ID}) {
+		t.Errorf("SummariesLeftOut for a new conversation = %v, %v; want the tides' first session only, %v", got, err, tides.ID)
+	}
+	got, err = s.SummariesLeftOut(ctx, workspace, user, keeperID, tides.ConversationID)
+	if err != nil || !slices.Equal(got, []uuid.UUID{tides.ID, tidesNext.ID}) {
+		t.Errorf("SummariesLeftOut continuing the tides = %v, %v; want both its sessions, %v and %v", got, err, tides.ID, tidesNext.ID)
+	}
+}
+
+// The browser's read of its conversation, against the database: the query's filters, by
+// workspace, user and conversation, and the turns' in-flight filter are what keep it to its own.
+func TestTheTicketsReadHoldsItsOwnConversationOldestFirstWithoutATurnInFlight(t *testing.T) {
+	s, pool := storeWithTwoWorkspaces(t)
+	ctx := context.Background()
+	turns := postgres.NewTurns(pool)
+	take := func(sess conversation.Session, words string) {
+		turn := turnOf(sess, words)
+		startTurn(t, turns, turn)
+		finish(t, turns, &turn, conversation.TurnAnswered, "Aye.")
+	}
+	otherConversation, _ := start(t, s, sessionOn(workspace, user), uuid.NewV7())
+	take(otherConversation, "Another thread.")
+	first, _ := start(t, s, sessionOn(workspace, user), uuid.NewV7())
+	take(first, "Is the lamp lit?")
+	take(first, "And the fog horn?")
+	second, _ := start(t, s, continuing(first), uuid.NewV7())
+	take(second, "Where is the ferry?")
+	// Another user's and another workspace's sessions claiming the same conversation, which no start
+	// makes, show the filters hold on their own.
+	strangers := sessionOn(workspace, uuid.NewV7())
+	strangers.ConversationID = first.ID
+	strangers, _ = start(t, s, strangers, uuid.NewV7())
+	take(strangers, "Not yours.")
+	abroad := sessionOn(elsewhere, user)
+	abroad.ConversationID = first.ID
+	abroad, _ = start(t, s, abroad, uuid.NewV7())
+	take(abroad, "Not here.")
+	third, _ := start(t, s, continuing(second), uuid.NewV7())
+	take(third, "Back again.")
+	startTurn(t, turns, turnOf(third, "Still there?")) // in flight
+
+	svc := conversation.NewService(nil, s, turns, nil, nil, conversation.Settings{})
+	got, err := svc.ConversationSoFar(ctx, access.Caller{Workspace: workspace, User: user, Session: third.ID})
+	if err != nil {
+		t.Fatalf("ConversationSoFar: %v", err)
+	}
+	var read []string
+	for _, each := range got {
+		read = append(read, each.Session.ID.String()+":")
+		for _, turn := range each.Turns {
+			read = append(read, turn.Words)
+		}
+	}
+	want := []string{first.ID.String() + ":", "Is the lamp lit?", "And the fog horn?", second.ID.String() + ":", "Where is the ferry?", third.ID.String() + ":", "Back again."}
+	if !slices.Equal(read, want) {
+		t.Errorf("ConversationSoFar = %v\nwant %v: its own conversation oldest first, itself last, no turn in flight", read, want)
+	}
+	if got[0].Session.EndedAt.IsZero() || !got[2].Session.EndedAt.IsZero() {
+		t.Errorf("ends = %v, %v; want the first ended by its continue and the reader's own live", got[0].Session.EndedAt, got[2].Session.EndedAt)
+	}
+	if _, _, err := s.End(ctx, workspace, user, third.ID); err != nil {
+		t.Fatalf("End: %v", err)
+	}
+	if _, err := svc.ConversationSoFar(ctx, access.Caller{Workspace: workspace, User: user, Session: third.ID}); !errors.Is(err, conversation.ErrSessionEnded) {
+		t.Errorf("ConversationSoFar once ended = %v, want ErrSessionEnded", err)
 	}
 }

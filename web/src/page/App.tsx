@@ -1,11 +1,11 @@
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { at, type Session } from "../client/api.ts";
 import { JoinedSession, type ReplyMeta, type Shown } from "../client/joined.ts";
 import { AgentsTab } from "./AgentsTab.tsx";
 import { StayAwake } from "./awake.ts";
 import { useFollow } from "./follow.ts";
 import { type Agent, listAgents, type StartOptions, startSession } from "./product.ts";
-import { SessionsPanel } from "./SessionsPanel.tsx";
+import { SessionsPanel, startFormId, startLabel } from "./SessionsPanel.tsx";
 import { Starter } from "./starting.ts";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -100,7 +100,9 @@ export function App() {
     [],
   );
 
-  async function start(options?: StartOptions) {
+  // Resolves with what the start failed with, if anything, so the panel knows whether to list the
+  // past sessions again.
+  async function start(options?: StartOptions): Promise<unknown> {
     const agent = agents.find((a) => a.id === agentId);
     if (!agent) return;
     setStarting(true);
@@ -125,6 +127,7 @@ export function App() {
       joined.current.join(window.isSecureContext);
     } catch (e) {
       setError(message(e));
+      return e;
     } finally {
       setStarting(false);
     }
@@ -147,21 +150,23 @@ export function App() {
           start={start}
           error={error}
         >
-          <SessionView
-            {...{ agents, session, shown, words, starting, error, wakeNote }}
-            on={{
-              // A failed End shows in the session's notes, and leaves it live to press again.
-              end: act(() => joined.current?.end().catch(() => {})),
-              mute: act(() => joined.current?.mute()),
-              playAfterPress: act(() => joined.current?.playAfterPress()),
-              words: setWords,
-              send: (e) => {
-                e.preventDefault();
-                setError("");
-                if (joined.current?.send(words)) setWords("");
-              },
-            }}
-          />
+          {(continuing) => (
+            <SessionView
+              {...{ agents, listing, session, shown, words, starting, error, wakeNote, continuing }}
+              on={{
+                // A failed End shows in the session's notes, and leaves it live to press again.
+                end: act(() => joined.current?.end().catch(() => {})),
+                mute: act(() => joined.current?.mute()),
+                playAfterPress: act(() => joined.current?.playAfterPress()),
+                words: setWords,
+                send: (e) => {
+                  e.preventDefault();
+                  setError("");
+                  if (joined.current?.send(words)) setWords("");
+                },
+              }}
+            />
+          )}
         </SessionsPanel>
       </div>
       <div hidden={tab !== "agents"} className="agents">
@@ -191,11 +196,16 @@ function beneath(m: ReplyMeta): string {
 // What the page draws, and the presses it hands on.
 type SessionViewProps = {
   agents: Agent[];
+  // Whether the agents are being listed.
+  listing: boolean;
   session?: Session;
   shown?: Shown;
   words: string;
   starting: boolean;
+  // What listing the agents or the last start failed with.
   error: string;
+  // Whether the start form continues a conversation, so Start again says Continue.
+  continuing?: boolean;
   // Why the display may turn off during the session, when it may.
   wakeNote?: string;
   on: Record<"end" | "mute" | "playAfterPress", () => void> & {
@@ -204,10 +214,25 @@ type SessionViewProps = {
   };
 };
 
-// The conversation's panel: the session's controls at its top, the transcript scrolling between,
-// kept at its newest line, and the box to type in at its bottom.
+type Tone = "ready" | "busy" | "waiting" | "off";
+
+// The session's state in a word or two, for the badge in the conversation's head: over, muted, or
+// what the microphone is doing; none while there is no microphone, whose notes say why.
+export function statusOf(s: Shown): { text: string; tone: Tone } | undefined {
+  if (s.over) return { text: "Ended", tone: "off" };
+  if (!s.status) return undefined;
+  if (s.mute === "Unmute") return { text: "Muted", tone: "off" };
+  const tone = s.status === "Listening" ? "ready" : s.status === "Answering" ? "busy" : "waiting";
+  return { text: s.status, tone };
+}
+
+// The conversation's panel: its head names the agent and holds the session's state and controls,
+// notes beneath it, the transcript scrolling between, kept at its newest line, and at its foot the
+// box to type in, or once the session is over, why, with Start again. With no session yet, it says
+// how to start one.
 export function SessionView(props: SessionViewProps) {
-  const { agents, session, shown, words, starting, error, wakeNote, on } = props;
+  const { agents, listing, session, shown, words, starting, error, wakeNote, continuing, on } =
+    props;
   const busy = starting || Boolean(shown?.busy);
   const locked = shown?.locked ?? true;
   const agentName = (id: string) => agents.find((a) => a.id === id)?.name ?? id;
@@ -219,53 +244,92 @@ export function SessionView(props: SessionViewProps) {
   useEffect(() => {
     if (sessionId) panel.current?.scrollIntoView({ block: "nearest" });
   }, [sessionId]);
+  const live = Boolean(session && !shown?.over);
+  const status = shown && statusOf(shown);
+  const notes = [...(shown?.notes ?? []), ...(wakeNote ? [wakeNote] : [])];
+  const lastEarlier = shown?.lines.findLastIndex((l) => l.earlier) ?? -1;
   return (
-    <section className="conversation" aria-label="Conversation" ref={panel}>
-      <div className="conversation-top">
-        {shown && !shown.over && (
-          <div className="row controls">
-            <button type="button" onClick={on.end} disabled={busy}>
-              End
-            </button>
-            {shown.blocked && (
-              <button type="button" onClick={on.playAfterPress}>
+    <section className="conversation card" aria-label="Conversation" ref={panel}>
+      {session && (
+        <div className="conversation-head">
+          <div className="title">
+            <strong>{agentName(session.agent_id)}</strong>
+            <div className="state">
+              {status && <span className={`status ${status.tone}`}>{status.text}</span>}
+              <span className="meta" title={`Session ${session.id}`}>
+                Version {session.agent_version} · session {session.id}
+              </span>
+            </div>
+          </div>
+          {live && shown && (
+            <div className="actions">
+              {shown.mute && (
+                <button type="button" onClick={on.mute}>
+                  {shown.mute}
+                </button>
+              )}
+              <button type="button" className="danger" onClick={on.end} disabled={busy}>
+                End
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      {(notes.length > 0 || shown?.blocked) && (
+        <div className="notices">
+          {shown?.blocked && (
+            <p className="notice">
+              The browser plays the agent only after a press on the page.
+              <button type="button" className="primary" onClick={on.playAfterPress}>
                 Tap to hear the agent
               </button>
-            )}
-            {shown.mute && !shown.blocked && <span className="meta">{shown.status}</span>}
-            {shown.mute && (
-              <button type="button" onClick={on.mute}>
-                {shown.mute}
-              </button>
-            )}
-          </div>
-        )}
-        {!agents.length && !error && <p className="meta">Loading agents…</p>}
-        {shown?.notes.map((n) => (
-          <p className="meta" key={n}>
-            {n}
-          </p>
-        ))}
-        {wakeNote && <p className="meta">{wakeNote}</p>}
-        {session && (
-          <p className="meta">
-            Session {session.id} with {agentName(session.agent_id)}, version {session.agent_version}
-            {shown?.over && " (ended)"}
-          </p>
-        )}
-        {shown?.over && <p className="meta">{shown.over}</p>}
-      </div>
+            </p>
+          )}
+          {notes.map((n) => (
+            <p className={n === wakeNote ? "notice quiet" : "notice"} key={n}>
+              {n}
+            </p>
+          ))}
+        </div>
+      )}
       <div className="transcript">
         <section className="lines" ref={box} aria-label="Transcript">
-          {!session && <p className="meta">Start a session to talk.</p>}
-          {shown?.lines.map((l) => (
-            <div className="turn" key={l.id}>
-              <span className="who">
-                {l.who === "you" ? "You" : agentName(session?.agent_id ?? "")}
-              </span>
-              {l.text}
-              {l.meta && <div className="meta">{beneath(l.meta)}</div>}
+          {!session && (
+            <div className="empty">
+              {starting ? (
+                <strong>Starting…</strong>
+              ) : !agents.length && listing ? (
+                <strong>Loading agents…</strong>
+              ) : !agents.length ? (
+                <>
+                  <strong>No agents to start</strong>
+                  <span>
+                    {error
+                      ? "Listing them failed; the start form says why."
+                      : "Publish one in the Agents tab."}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <strong>No session yet</strong>
+                  <span>Pick an agent and press Start, then talk or type.</span>
+                </>
+              )}
             </div>
+          )}
+          {shown?.lines.map((l, i) => (
+            <Fragment key={l.id}>
+              <div className={l.earlier ? `turn ${l.who} earlier` : `turn ${l.who}`}>
+                <span className="who sr-only">
+                  {l.who === "you" ? "You" : agentName(session?.agent_id ?? "")}
+                  {l.earlier && ", earlier"}
+                </span>
+                <div className="text">{l.text}</div>
+                {l.meta && <div className="meta">{beneath(l.meta)}</div>}
+              </div>
+              {/* A rule under the earlier sessions' turns, where this session's own start. */}
+              {i === lastEarlier && <hr className="divider" />}
+            </Fragment>
           ))}
         </section>
         {paused && (
@@ -282,19 +346,34 @@ export function SessionView(props: SessionViewProps) {
           </button>
         )}
       </div>
-      {session && (
-        <form className="row" onSubmit={on.send}>
+      {live && (
+        <form className="composer" onSubmit={on.send}>
           <input
             ref={input}
+            className="words"
+            aria-label="Words to send"
             value={words}
             onChange={(e) => on.words(e.target.value)}
-            placeholder="Hi, I'm ready. Please start the interview."
+            placeholder={status?.tone === "ready" ? "Talk, or type here" : "Type here"}
             disabled={locked}
           />
-          <button type="submit" disabled={locked || !words.trim()}>
+          <button type="submit" className="primary" disabled={locked || !words.trim()}>
             Send
           </button>
         </form>
+      )}
+      {session && shown?.over && (
+        <div className="composer over">
+          {/* What a start from here failed with, which a phone would otherwise show below the
+              screen, beside the start form. */}
+          {error && <p className="error">{error}</p>}
+          <p>{shown.over}</p>
+          {/* Sends the start form, wherever it is on the screen, with its settings and the
+              conversation it continues, if one is picked. */}
+          <button type="submit" form={startFormId} className="primary" disabled={busy}>
+            {startLabel("over", Boolean(continuing), false)}
+          </button>
+        </div>
       )}
     </section>
   );

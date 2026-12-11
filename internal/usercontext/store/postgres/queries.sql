@@ -3,8 +3,9 @@
 
 -- An item replaced by a newer one is no longer current, so loading never shows it. A session summary
 -- is read only by the agent that wrote it, and ordered by when its session ended, so the latest
--- session's comes first even when an older one's was saved later. At most @max_rows of each kind,
--- the newest, are read, so a start never reads every summary a user ever had.
+-- session's comes first even when an older one's was saved later. The summaries of the sessions in
+-- @leave_out_sessions are skipped before the rows are counted, as if they weren't there. At most
+-- @max_rows of each kind, the newest, are read, so a start never reads every summary a user ever had.
 -- name: CurrentItems :many
 SELECT c.id, c.workspace_id, c.user_id, c.kind, c.content, c.replaces, c.agent_id, c.source_session_id, c.source_ended_at, c.created_at
 FROM (
@@ -13,6 +14,7 @@ FROM (
     FROM user_context.context_items i
     WHERE i.workspace_id = @workspace_id AND i.user_id = @user_id AND i.kind = ANY(@kinds::text[])
       AND (i.kind <> 'session_summary' OR i.agent_id = @agent_id::uuid)
+      AND (i.source_session_id IS NULL OR i.source_session_id <> ALL(@leave_out_sessions::uuid[]))
       AND NOT EXISTS (
           SELECT 1 FROM user_context.context_items newer
           WHERE newer.replaces = i.id AND newer.workspace_id = @workspace_id

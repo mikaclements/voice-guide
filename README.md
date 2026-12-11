@@ -57,12 +57,14 @@ http://127.0.0.1:5173 is voice-guide's web page. It plays the part of a product:
 
 ### Start with your own settings, and read past sessions
 
-The Test tab opens with what a start carries: the agent and what it does, then settings of your own, folded under a line saying what they are set to, then one Start button:
+The Test tab opens with what a start carries: the agent and what it does, the conversation, then settings of your own, folded under a line saying what they are set to, then one Start button:
+
+- **Conversation:** New conversation, or one of your conversations with the chosen agent, newest first, each with when you last talked and for how long. Pick one and the button reads Continue: the agent says where you stopped and picks up there, and the earlier turns show above the new ones, faded above a rule. A conversation voice refuses to continue, such as one continued from another tab, shows why in the form and starts nothing; the list is read again, so pressing Continue once more picks up its newest session.
 
 - **Voice and speed:** the voice from the list voice offers (`/v1/voices`), and a speed from 0.5 to 2. Left empty, the agent's own are used.
 - **Documents:** one text area for each document of session context the agent asks for at its start, filled from `seed/local/` or the sample in `seed/placeholder-user/`. Change one to try the agent with other context; a document you empty is refused by voice, and the page shows its problem.
 
-The conversation has a box of its own beside the form, its controls at the top, the box to type in at the bottom, and the transcript always at its newest line; scroll up to reread, and Jump to latest takes you back. On a phone the conversation comes first and the form follows. Under the form are the past sessions of the sample user, newest first: the agent, when each started and ended, the summary's status and its text. Press Refresh after ending a session; a summary arrives a few seconds after the end.
+The conversation has a box of its own beside the form: at its top the agent, whether it is listening, answering or muted, Mute and End; the transcript, always at its newest line (scroll up to reread, and Jump to latest takes you back); and the box to type in, which gives way to Start again once the session is over, or Continue when a conversation is picked. On a phone the conversation shows once a session starts, filling the screen, and the form follows it. Under the form are the sample user's conversations, newest first, each once by its newest session: the agent, when that session started on your own clock (hover for the time in UTC), how long it ran, how many sessions the conversation holds when more than one, a badge while it is live or its summary is coming or won't come, and the conversation's newest written summary's first lines; press one to read the summary whole. Press Refresh after ending a session; a summary arrives a few seconds after the end.
 
 <a id="your-own-data"></a>
 ### Use your own interviewer and resume
@@ -170,6 +172,7 @@ curl https://voice.example.com/v1/sessions \
 - `request_id`: a UUID the server makes for each start. Sending it again returns the same session, so a retry after a lost reply starts nothing new. A repeat must carry the same `agent_id` and `session_context`, or it is refused with `422` and the problem type `/v1/problems/request-reused`.
 - `user`: the product's own stable ID for the user, not a name or an email address. It is at most 200 printable characters, on one line. The same ID is the same user every time, so the agent remembers them.
 - `voice` and `speed` (optional): the voice the agent speaks in, such as `bf_emma`, and how fast, from `0.5` to `2` with `1` the voice's own pace. They override the agent file's, which override the server's. `GET /v1/voices` with the same key lists the voices on offer as `{"voices": [...]}`. A voice that isn't a language and a style (`af_heart`), or a speed out of range, is refused with `422` and the problem type `/v1/problems/voice-settings`; a voice not on the list, with `422` and `/v1/problems/unknown-voice`. A start naming a voice while the text-to-speech service can't be reached is refused with `503`; a start naming none never asks it. A repeat keeps the first start's voice and speed, which the reply names.
+- `continues` (optional): the newest session of a conversation to continue, below.
 - `session_context`: what the product already knows about the user, as named documents. It holds every name the agent's file lists under `session_context`, and any of those its summary lists under `documents`, each once and not empty; a name the file lists in neither is refused. A document listed only under the summary's `documents` never reaches the agent while it talks, only the summary's call at the end. The summary is told not to restate it, since the notes reach the agent's next session, but what the notes say of it can. Its documents hold at most 280,000 characters in all by default, about 100,000 tokens (`VOICE_SESSION_CONTEXT_MAX_CHARS`); more is refused with `413`.
 
 The reply is `201 Created`, or `200 OK` for a repeated `request_id`:
@@ -189,6 +192,23 @@ The reply is `201 Created`, or `200 OK` for a repeated `request_id`:
 The server hands its page `id` and `ticket`, and nothing else. A repeat whose session has ended also carries `ended_at`. A repeat past the ticket's four hours has no `ticket`. In either case, start a new session with a new `request_id`.
 
 A user talks to an agent in one session at a time. A new start, with a new `request_id`, ends the user's live session with the same agent, as ending it would, and its summary starts at once; a page still holding it learns at its next turn. Sessions with other agents carry on. For an agent that `reads` its session summaries, the new session holds, word for word, what was said in the sessions whose summary isn't written yet, the newest 20,000 characters (`VOICE_CARRIED_MAX_CHARS`), so it picks up where the user left off.
+
+To continue a conversation, start a session as above, adding the ID of the conversation's newest session:
+
+```sh
+curl https://voice.example.com/v1/sessions \
+  -H "Authorization: Bearer <product key>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "agent_id": "01a1de84-fbfc-7758-9af4-3ced6d8a90cc",
+    "request_id": "<a new UUID for each start>",
+    "user": "<your own ID for this user>",
+    "session_context": [{ "name": "resume", "content": "<resume text>" }],
+    "continues": "<the conversation's newest session ID>"
+  }'
+```
+
+The new session is a start like any other, with the agent's newest version, the documents sent now and this start's voice and speed, and it carries the conversation's earlier turns, the newest 20,000 characters of them, for every agent. A live newest session is ended first, as any start ends one. The session to continue must be the same user's, with the same agent: an unknown session, another user's or another workspace's is refused with `404` and `/v1/problems/continues-unknown`, another agent's with `422` and `/v1/problems/continues-other-agent`. A session continued already is refused with `409` and `/v1/problems/continued-already`, whose `continued_by` names the session that continued it; read the list again and continue its newest. A repeat must name the same session to continue, or none.
 
 An error comes as problem details (`application/problem+json`). Its `detail` says what to fix; a `500` has none. A `503` means send the same request again.
 
@@ -212,7 +232,28 @@ The page loads the drop-in client from voice-guide. The client defines the `<voi
 </script>
 ```
 
-The element opens the audio, asks for the microphone, plays the agent and shows the transcript, with typing, Mute and End.
+The element opens the audio, asks for the microphone, plays the agent and shows the transcript, with typing, Mute and End. When the session continues a conversation, it shows the earlier sessions' turns above the new ones. It reads them with the ticket, as the page may too:
+
+```sh
+curl https://voice.example.com/v1/sessions/<session ID>/conversation \
+  -H "Authorization: Bearer <ticket>"
+```
+
+```json
+{
+  "sessions": [
+    {
+      "id": "<the conversation's first session ID>",
+      "started_at": "<RFC 3339 time>",
+      "ended_at": "<RFC 3339 time>",
+      "turns": [{ "seq": 1, "words": "", "reply": "<the agent's greeting>", "cut": false }]
+    },
+    { "id": "<this session's ID>", "started_at": "<RFC 3339 time>", "ended_at": null, "turns": [] }
+  ]
+}
+```
+
+The sessions come oldest first, this one last, each with its finished turns as the user heard them, never a summary. The read answers only while the session is live.
 - **Serve the page over https** (or on localhost): the browser offers the microphone nowhere else.
 - **Call `join` from the user's own click.** Browsers play sound only after the user has interacted with the page.
 - **Pass the ticket only through `join`**, never as an attribute, which session-replay scripts copy to their own servers.
@@ -225,7 +266,7 @@ The element opens the audio, asks for the microphone, plays the agent and shows 
 | Methods | `join({ session, ticket })` joins the session, letting any session before go without ending it, as removing the element does. `end()` ends it, as End does: it resolves once voice-guide has ended it, and rejects when End didn't reach voice-guide, which leaves it live |
 | Attribute and properties | the `api` attribute, voice-guide's base URL, when the script came from somewhere else; the `session` property, the session it holds; the `screenInput` property, what the page's screen shows as a list of `{ name, content }` text blocks (names in lower-case letters, digits and `_`, at most 32, other than `instructions`, `transcript`, `screen` and `documents`), set whenever it changes: each block changed goes to the agent with the user's next turn, spoken or typed, or the agent's opening, at most 40,000 characters at once (`VOICE_SCREEN_INPUT_MAX_CHARS`), more refused, and a block left out is not sent again; the agent reads the newest block of each name, and earlier ones only as where they changed |
 | Events | `voice-guide-ended`, once the session is over for the element: `detail.reason` is `ended`, `expired` (past the ticket's four hours) or `unusable`, with `detail.session`. `voice-guide-error` comes just before an `unusable` end, with `detail.message`, and voice-guide's `status` and problem `type` when it answered. `voice-guide-screen-refused`, with `detail.name` and `detail.message`, says a `screenInput` block can't be used, as over its limit; the session goes on without it, and over HTTP too until the block changes. `voice-guide-ready`, once, with `detail.session`, when the session can take the user's words: at the agent's greeting's first sound, for an agent that speaks first, or once voice-guide says so; at once without audio, or when the browser won't play the agent until the user presses; at most 30 s after the audio connection opens. Until then the status line says "Getting ready" and the microphone stays muted. A page may show its own loading screen until the event, and must take it down then, so the user can see the element's press to hear the agent |
-| Styling | custom properties `--voice-guide-font`, `-color`, `-background`, `-border`, `-radius`, `-accent`, `-accent-text`, `-quiet-color`, `-height`; parts `frame`, `status`, `hear`, `transcript`, `message` (with `you` or `agent`), `who`, `notes`, `note`, `form`, `input`, `send`, `mute`, `end`, styled with `voice-guide-session::part(send)` |
+| Styling | custom properties `--voice-guide-font`, `-color`, `-background`, `-border`, `-radius`, `-accent`, `-accent-text`, `-quiet-color`, `-height`; parts `frame`, `status`, `hear`, `transcript`, `message` (with `you` or `agent`, and `earlier` for the turns of the sessions this one continues), `divider` (the rule under those), `who`, `notes`, `note`, `form`, `input`, `send`, `mute`, `end`, styled with `voice-guide-session::part(send)` |
 
 </details>
 
@@ -244,6 +285,8 @@ The element opens the audio, asks for the microphone, plays the agent and shows 
     "user": "<your own ID for this user, as sent at the start>",
     "agent_id": "01a1de84-fbfc-7758-9af4-3ced6d8a90cc",
     "agent_version": 1,
+    "conversation": "<the conversation's first session ID>",
+    "continues": "<the session this one continues, or null>",
     "started_at": "<RFC 3339 time>",
     "ended_at": "<RFC 3339 time>",
     "turns": [
@@ -290,6 +333,9 @@ The reply lists the user's sessions, newest first, without their turns:
       "user": "<your own ID for this user>",
       "agent_id": "01a1de84-fbfc-7758-9af4-3ced6d8a90cc",
       "agent_version": 1,
+      "conversation": "<the conversation's first session ID>",
+      "continues": "<the session this one continues, or null>",
+      "continued_by": "<the session that continued this one, or null>",
       "started_at": "<RFC 3339 time>",
       "ended_at": "<RFC 3339 time, or null while the session is live>",
       "summary": "<the agent's summary, or null while live or when none was written>",
@@ -301,8 +347,9 @@ The reply lists the user's sessions, newest first, without their turns:
 ```
 
 - The user is in the path: percent-encode the ID as one path segment (`encodeURIComponent` in JavaScript), since a raw `/`, `#`, `?` or `%` names something else. An ID a start would refuse is `400` here too. A user the product never started a session for has an empty list.
+- A conversation is a session and the sessions that continued it, named by its first session's ID. To show each conversation once, skip sessions whose `continued_by` is set; the one left is the conversation's newest, the one to continue.
 - `limit` is 1 to 100 (20 without it). For the next page, send `before=<the last session's ID>`; a page shorter than `limit` is the last.
-- `GET /v1/sessions/<session ID>` reads one session of the product's workspace with every turn, as a delivery's `data` holds it: the same fields, plus `turns` as the user heard them, and no `turns_left_out`, since the whole session comes back. A long session makes a long reply, about 220 KiB for two hours of talk. Another workspace's session is `404`.
+- `GET /v1/sessions/<session ID>` reads one session of the product's workspace with every turn, as a delivery's `data` holds it: the list's fields, `conversation`, `continues` and `continued_by` among them, plus `turns` as the user heard them, and no `turns_left_out`, since the whole session comes back. A long session makes a long reply, about 220 KiB for two hours of talk. Another workspace's session is `404`.
 - `summary_status` is `pending` from the end until the summary is written, some seconds, longer on a slow summary model; then `written`, or `none` when none will come: the agent asks for none, the user said nothing, or writing it failed. Read the session again while it is `pending`, waiting longer each time: when writing fails, it is tried again for about 15 minutes before the status turns `none`.
 - A live session has `ended_at`, `summary` and `summary_status` null, and holds the turns finished so far.
 

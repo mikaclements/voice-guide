@@ -133,9 +133,55 @@ func (s *server) readPastSession(w http.ResponseWriter, r *http.Request, c acces
 		s.api.Problem(w, r, http.StatusInternalServerError, "")
 		return
 	}
-	body := readJSON{pastSessionJSON: pastReply(past), Turns: make([]heardTurnJSON, 0, len(turns))}
-	for _, t := range turns {
-		body.Turns = append(body.Turns, heardTurnJSON{Seq: t.Seq, Words: t.Words, Reply: t.HeardReply(), Cut: t.Status == conversation.TurnCut})
+	body := readJSON{pastSessionJSON: pastReply(past), Turns: heardTurns(turns)}
+	s.api.Reply(w, r, http.StatusOK, "application/json", body)
+}
+
+// conversationSessionJSON is one session of a conversation as its user's
+// browser reads it: no summary or summary data, which stay the product's.
+type conversationSessionJSON struct {
+	ID        uuid.UUID       `json:"id"`
+	StartedAt time.Time       `json:"started_at"`
+	EndedAt   *time.Time      `json:"ended_at"`
+	Turns     []heardTurnJSON `json:"turns"`
+}
+
+// readConversation answers the ticket's holder with its session's
+// conversation so far, oldest first, the session itself last, every finished
+// turn as the user heard it. The router answers a ticket on any other
+// session's path 404 before this runs, so the ticket's session is the path's.
+func (s *server) readConversation(w http.ResponseWriter, r *http.Request, c access.Caller) {
+	sessions, err := s.svc.ConversationSoFar(r.Context(), c)
+	switch {
+	case errors.Is(err, conversation.ErrNoSuchSession):
+		s.api.Problem(w, r, http.StatusNotFound, "no such session")
+		return
+	case errors.Is(err, conversation.ErrSessionEnded):
+		s.api.SessionEnded(w, r)
+		return
+	case err != nil:
+		s.log.ErrorContext(r.Context(), "read a session's conversation", "err", err)
+		s.api.Problem(w, r, http.StatusInternalServerError, "")
+		return
+	}
+	body := struct {
+		Sessions []conversationSessionJSON `json:"sessions"`
+	}{Sessions: make([]conversationSessionJSON, 0, len(sessions))}
+	for _, each := range sessions {
+		out := conversationSessionJSON{ID: each.Session.ID, StartedAt: each.Session.StartedAt.UTC(), Turns: heardTurns(each.Turns)}
+		if each.Session.Ended() {
+			ended := each.Session.EndedAt.UTC()
+			out.EndedAt = &ended
+		}
+		body.Sessions = append(body.Sessions, out)
 	}
 	s.api.Reply(w, r, http.StatusOK, "application/json", body)
+}
+
+func heardTurns(turns []conversation.Turn) []heardTurnJSON {
+	out := make([]heardTurnJSON, 0, len(turns))
+	for _, t := range turns {
+		out = append(out, heardTurnJSON{Seq: t.Seq, Words: t.Words, Reply: t.HeardReply(), Cut: t.Status == conversation.TurnCut})
+	}
+	return out
 }

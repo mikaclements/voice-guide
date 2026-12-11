@@ -30,9 +30,15 @@ func New(pool *pgxpool.Pool) *Items {
 }
 
 // Current returns the user's items of the given kinds in the workspace that no
-// other item replaces, newest first, the session summaries only those agent wrote.
-func (st *Items) Current(ctx context.Context, workspace, user uuid.UUID, kinds []string, agent uuid.UUID, limit int) ([]usercontext.Item, error) {
-	rows, err := st.q.CurrentItems(ctx, db.CurrentItemsParams{WorkspaceID: workspace, UserID: user, Kinds: kinds, AgentID: agent, MaxRows: int32(min(limit, math.MaxInt32))})
+// other item replaces, newest first, the session summaries only those agent
+// wrote and none of the sessions in leaveOut.
+func (st *Items) Current(ctx context.Context, workspace, user uuid.UUID, kinds []string, agent uuid.UUID, leaveOut []uuid.UUID, limit int) ([]usercontext.Item, error) {
+	if leaveOut == nil {
+		leaveOut = []uuid.UUID{} // a NULL array would leave out every summary
+	}
+	rows, err := st.q.CurrentItems(ctx, db.CurrentItemsParams{
+		WorkspaceID: workspace, UserID: user, Kinds: kinds, AgentID: agent, LeaveOutSessions: leaveOut, MaxRows: int32(min(limit, math.MaxInt32)),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("read the user's current items: %w", err)
 	}

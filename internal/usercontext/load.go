@@ -42,9 +42,10 @@ type Item struct {
 type Items interface {
 	// Current returns the user's items of the given kinds in the workspace
 	// that no other item replaces, newest first, a session summary by when its
-	// session ended, the session summaries only those agent wrote, and at most
-	// limit of each kind, the newest.
-	Current(ctx context.Context, workspace, user uuid.UUID, kinds []string, agent uuid.UUID, limit int) ([]Item, error)
+	// session ended, the session summaries only those agent wrote and none of
+	// the sessions in leaveOut, and at most limit of each kind, the newest of
+	// those.
+	Current(ctx context.Context, workspace, user uuid.UUID, kinds []string, agent uuid.UUID, leaveOut []uuid.UUID, limit int) ([]Item, error)
 	// ByID returns those of ids that are the user's items in the workspace,
 	// replaced or not, in any order.
 	ByID(ctx context.Context, workspace, user uuid.UUID, ids []uuid.UUID) ([]Item, error)
@@ -65,6 +66,10 @@ type LoadRequest struct {
 	Agent     uuid.UUID
 	Kinds     []string
 	MaxChars  int
+	// LeaveOutSessions are the sessions whose summaries the load leaves out,
+	// as if they weren't there: they take no row and no room, and aren't
+	// among the IDs left out, since the caller chose them.
+	LeaveOutSessions []uuid.UUID
 }
 
 // Loaded is what a load chose, in the order to show it, and the IDs of the
@@ -102,7 +107,7 @@ func (s *Service) Load(ctx context.Context, r LoadRequest) (Loaded, error) {
 			kinds = append(kinds, k)
 		}
 	}
-	items, err := s.items.Current(ctx, r.Workspace, r.User, kinds, r.Agent, rowsFor(r.MaxChars))
+	items, err := s.items.Current(ctx, r.Workspace, r.User, kinds, r.Agent, r.LeaveOutSessions, rowsFor(r.MaxChars))
 	if err != nil {
 		return Loaded{}, fmt.Errorf("read the user's items: %w", err)
 	}

@@ -323,8 +323,11 @@ func (d *Deliveries) body(ctx context.Context, workspace, user uuid.UUID, args D
 		return nil, false, errors.New("the session's user has no reference")
 	}
 	ended := endedSession{
-		ID: session.ID, User: reference, AgentID: session.Agent, AgentVersion: session.AgentVersion,
+		ID: session.ID, User: reference, AgentID: session.Agent, AgentVersion: session.AgentVersion, Conversation: session.ConversationID,
 		StartedAt: session.StartedAt.UTC(), EndedAt: session.EndedAt.UTC(),
+	}
+	if session.Continues != uuid.Nil() {
+		ended.Continues = &session.Continues
 	}
 	turns, err := d.turns.Finished(ctx, workspace, session.ID)
 	if err != nil {
@@ -364,7 +367,8 @@ type deliveryJSON struct {
 }
 
 // endedSession is a session as its product hears of it once ended: the user
-// by the product's own reference, never voice-guide's user ID; its turns in
+// by the product's own reference, never voice-guide's user ID; its
+// conversation and the session it continues, null when none; its own turns in
 // order, as the user heard them; its summary, null when none was written,
 // with whether one was; and its summary data, null when none was saved.
 type endedSession struct {
@@ -372,6 +376,8 @@ type endedSession struct {
 	User          string          `json:"user"`
 	AgentID       uuid.UUID       `json:"agent_id"`
 	AgentVersion  int             `json:"agent_version"`
+	Conversation  uuid.UUID       `json:"conversation"`
+	Continues     *uuid.UUID      `json:"continues"`
 	StartedAt     time.Time       `json:"started_at"`
 	EndedAt       time.Time       `json:"ended_at"`
 	Turns         []turnJSON      `json:"turns"`

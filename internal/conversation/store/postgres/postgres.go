@@ -146,6 +146,18 @@ func (st *Sessions) Unsummarized(ctx context.Context, workspace, user, agent uui
 	return ids, nil
 }
 
+// SummariesLeftOut returns the IDs of the user's sessions with agent in the
+// workspace whose summaries a start leaves out: in each conversation, those
+// that started before its newest session with a summary written, and every
+// session of conversationID, in the order they started.
+func (st *Sessions) SummariesLeftOut(ctx context.Context, workspace, user, agent, conversationID uuid.UUID) ([]uuid.UUID, error) {
+	ids, err := db.New(st.pool).SummariesLeftOut(ctx, db.SummariesLeftOutParams{WorkspaceID: workspace, UserID: user, AgentID: agent, ConversationID: conversationID})
+	if err != nil {
+		return nil, fmt.Errorf("find the summaries to leave out: %w", err)
+	}
+	return ids, nil
+}
+
 // UserByReference returns the user a product names by reference in the
 // workspace, if a start has added them.
 func (st *Sessions) UserByReference(ctx context.Context, workspace uuid.UUID, reference string) (uuid.UUID, bool, error) {
@@ -229,6 +241,22 @@ func (st *Sessions) ListForUser(ctx context.Context, workspace, user, before uui
 			return nil, err
 		}
 		list = append(list, s)
+	}
+	return list, nil
+}
+
+// OfConversation returns the user's sessions of the conversation in the workspace up to and
+// including the session upTo, oldest first, each with only its ID, conversation, start and end.
+func (st *Sessions) OfConversation(ctx context.Context, workspace, user, conversationID, upTo uuid.UUID) ([]conversation.Session, error) {
+	rows, err := db.New(st.pool).ConversationSessions(ctx, db.ConversationSessionsParams{WorkspaceID: workspace, UserID: user, ConversationID: conversationID, UpTo: upTo})
+	if err != nil {
+		return nil, fmt.Errorf("read the conversation's sessions: %w", err)
+	}
+	list := make([]conversation.Session, 0, len(rows))
+	for _, r := range rows {
+		list = append(list, conversation.Session{
+			ID: r.ID, Workspace: workspace, User: user, ConversationID: conversationID, StartedAt: r.StartedAt, EndedAt: timeOrZero(r.EndedAt),
+		})
 	}
 	return list, nil
 }

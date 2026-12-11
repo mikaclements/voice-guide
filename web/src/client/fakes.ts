@@ -1,6 +1,7 @@
 // voice and the browser's audio as the drop-in client's tests meet them: each audio offer waits for
 // the test to open or fail it, each request is recorded with its credential, a typed turn is
-// answered "Hello" and End with the session, unless the test answers them otherwise.
+// answered "Hello", End with the session, and the read of the conversation with the session alone
+// and no turns, unless the test answers them otherwise; reads are recorded on their own.
 import {
   type Audio,
   type AudioOptions,
@@ -46,9 +47,19 @@ export function fakeVoice() {
     signals: [] as (AbortSignal | undefined)[],
     turn: async (): Promise<Response> => hello(),
     end: async (): Promise<Response> => Response.json({ id: "s1" }),
+    reads: [] as string[],
+    conversation: async (): Promise<Response> =>
+      Response.json({
+        sessions: [{ id: "s1", started_at: "2026-11-15T10:00:00Z", ended_at: null, turns: [] }],
+      }),
   };
   const fetcher = (async (url: string, init?: RequestInit) => {
-    requests.push(`${init?.method} ${url} ${new Headers(init?.headers).get("Authorization")}`);
+    const request = `${init?.method} ${url} ${new Headers(init?.headers).get("Authorization")}`;
+    if (url.endsWith("/conversation")) {
+      v.reads.push(request);
+      return v.conversation();
+    }
+    requests.push(request);
     if (url.endsWith("/end")) return v.end();
     v.signals.push(init?.signal ?? undefined);
     return v.turn();

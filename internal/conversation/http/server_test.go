@@ -224,7 +224,7 @@ func TestListAgentsReturnsTheCallersAgentsWithoutTheirPersonas(t *testing.T) {
 
 func TestEveryConversationRouteNeedsACredential(t *testing.T) {
 	f := newFixture(t)
-	for _, route := range []string{"GET /v1/agents", "POST /v1/sessions", "POST /v1/sessions/" + uuid.NewV7().String() + "/turns", "POST /v1/sessions/" + uuid.NewV7().String() + "/end"} {
+	for _, route := range []string{"GET /v1/agents", "POST /v1/sessions", "POST /v1/sessions/" + uuid.NewV7().String() + "/turns", "GET /v1/sessions/" + uuid.NewV7().String() + "/conversation", "POST /v1/sessions/" + uuid.NewV7().String() + "/end"} {
 		t.Run(route, func(t *testing.T) {
 			method, path, _ := strings.Cut(route, " ")
 			assertProblem(t, f.do(method, path, ""), nethttp.StatusUnauthorized)
@@ -238,7 +238,7 @@ func TestEveryRouteInASessionButItsEndRefusesAProductKey(t *testing.T) {
 	f := newFixture(t)
 	key := f.productKey(t)
 	session := decode[sessionReply](t, f.send("POST", "/v1/sessions", key, `{"agent_id":"`+keeperID.String()+`","request_id":"`+uuid.NewV7().String()+`","user":"aiko-42"}`))
-	for _, route := range []string{"POST /v1/sessions/" + session.ID + "/turns"} {
+	for _, route := range []string{"POST /v1/sessions/" + session.ID + "/turns", "GET /v1/sessions/" + session.ID + "/conversation"} {
 		t.Run(route, func(t *testing.T) {
 			method, path, _ := strings.Cut(route, " ")
 			assertProblem(t, f.send(method, path, key, `{"request_id":"`+uuid.NewV7().String()+`","words":"Hello."}`), nethttp.StatusUnauthorized)
@@ -524,7 +524,7 @@ func TestARepeatWithDifferentSessionContextIsA422(t *testing.T) {
 // brokenItems is a store of context items whose every read fails.
 type brokenItems struct{}
 
-func (brokenItems) Current(context.Context, uuid.UUID, uuid.UUID, []string, uuid.UUID, int) ([]usercontext.Item, error) {
+func (brokenItems) Current(context.Context, uuid.UUID, uuid.UUID, []string, uuid.UUID, []uuid.UUID, int) ([]usercontext.Item, error) {
 	return nil, errors.New("connection refused by 10.0.0.7:5432")
 }
 
@@ -595,11 +595,19 @@ func (brokenSessions) ListForUser(context.Context, uuid.UUID, uuid.UUID, uuid.UU
 	return nil, errors.New("connection refused by 10.0.0.7:5432")
 }
 
+func (brokenSessions) OfConversation(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID) ([]conversation.Session, error) {
+	return nil, errors.New("connection refused by 10.0.0.7:5432")
+}
+
 func (brokenSessions) EndIdle(context.Context, time.Duration) ([]uuid.UUID, error) {
 	return nil, errors.New("connection refused by 10.0.0.7:5432")
 }
 
 func (brokenSessions) Unsummarized(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) ([]uuid.UUID, error) {
+	return nil, errors.New("connection refused by 10.0.0.7:5432")
+}
+
+func (brokenSessions) SummariesLeftOut(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID) ([]uuid.UUID, error) {
 	return nil, errors.New("connection refused by 10.0.0.7:5432")
 }
 

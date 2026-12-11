@@ -68,6 +68,7 @@ test("the words show as voice hears them, then the reply follows with finished s
     text: "Tell me",
     ended: "done",
     model: "fake/claude-test",
+    seq: 1,
     finishedToSoundMs: 1234,
   });
 });

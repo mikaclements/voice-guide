@@ -10,6 +10,7 @@ import {
   viteAllowedHosts,
 } from "./product-server.ts";
 import { seedFile } from "./seed.ts";
+import { listedMax } from "./sessions.ts";
 
 async function userFolder(t: { after(fn: () => unknown): void }) {
   const dir = await mkdtemp(join(tmpdir(), "context-route-"));
@@ -324,7 +325,9 @@ function richVoice() {
     }
     if (url.includes("/v1/users/")) {
       calls.push({ url, auth: new Headers(init?.headers).get("Authorization") });
-      return Response.json({ sessions: [{ id: "s1" }] });
+      return Response.json({
+        sessions: [{ id: "s2", conversation: "s1", continues: "s1", continued_by: null }],
+      });
     }
     return v.fetcher(url, init);
   }) as typeof fetch;
@@ -347,7 +350,7 @@ async function richRoute(
   return { route, calls: v.calls };
 }
 
-test("a start's voice, speed and documents go to voice, and a document it leaves out comes from the user's files", async (t) => {
+test("a start's voice, speed, documents and the conversation it continues go to voice, and a document it leaves out comes from the user's files", async (t) => {
   const { route, calls } = await richRoute(t);
   const res = reply();
   await route(
@@ -360,6 +363,7 @@ test("a start's voice, speed and documents go to voice, and a document it leaves
         voice: "ja_jp",
         speed: 1.25,
         session_context: [{ name: "log", content: "Mine." }],
+        continues: "s2",
       }),
     ),
     res,
@@ -372,6 +376,7 @@ test("a start's voice, speed and documents go to voice, and a document it leaves
     voice: "ja_jp",
     speed: 1.25,
     session_context: [{ name: "log", content: "Mine." }],
+    continues: "s2",
   });
   const plain = reply();
   await route(
@@ -421,6 +426,7 @@ test("overrides that voice wouldn't explain are refused before anything is sent"
     ['"session_context":[{"name":"log"}]', "a document with no content"],
     ['"session_context":[{"name":1,"content":"x"}]', "a document named by a number"],
     ['"voice":5', "a voice that isn't a string"],
+    ['"continues":["s1"]', "a session to continue that isn't a string"],
   ];
   for (const [field, what] of cases) {
     const res = reply();
@@ -511,8 +517,13 @@ test("the voices, the placeholder user's sessions and the documents a start woul
   assert.deepEqual(JSON.parse(voices.body), { voices: ["en_us", "ja_jp"] });
   const sessions = reply();
   await route(request("/sessions", "GET"), sessions);
-  assert.equal(JSON.parse(sessions.body).sessions[0].id, "s1");
-  assert.equal(calls.at(-1)?.url, "http://voice/v1/users/keeper-1/sessions?limit=20");
+  assert.deepEqual(JSON.parse(sessions.body).sessions[0], {
+    id: "s2",
+    conversation: "s1",
+    continues: "s1",
+    continued_by: null,
+  });
+  assert.equal(calls.at(-1)?.url, "http://voice/v1/users/keeper-1/sessions?limit=100");
   const context = reply();
   await route(request("/context?agent=keeper", "GET"), context);
   assert.deepEqual(JSON.parse(context.body), {
@@ -594,4 +605,54 @@ test("the read routes of the sessions panel refuse a Host that isn't this machin
     }
   }
   assert.equal(calls.length, 0, "voice heard of none");
+});
+
+// A voice holding count sessions of the user's, newest first, answering pages of them by before.
+function pagedVoice(count: number) {
+  const ids = Array.from({ length: count }, (_, i) => `s${count - i}`);
+  const asked: string[] = [];
+  const fetcher = (async (url: string) => {
+    const u = new URL(url);
+    asked.push(u.search);
+    const before = u.searchParams.get("before");
+    const from = before ? ids.indexOf(before) + 1 : 0;
+    const limit = Number(u.searchParams.get("limit"));
+    return Response.json({ sessions: ids.slice(from, from + limit).map((id) => ({ id })) });
+  }) as typeof fetch;
+  return { fetcher, asked };
+}
+
+test("the placeholder user's sessions are read page by page, every one of them, newest first", async (t) => {
+  const v = pagedVoice(250);
+  const route = productRoutes({
+    voice: "http://voice",
+    key,
+    user: await userFolder(t),
+    fetcher: v.fetcher,
+  });
+  const res = reply();
+  await route(request("/sessions", "GET"), res);
+  const listed: { id: string }[] = JSON.parse(res.body).sessions;
+  assert.equal(listed.length, 250);
+  assert.deepEqual(
+    [listed[0].id, listed[99].id, listed[100].id, listed.at(-1)?.id],
+    ["s250", "s151", "s150", "s1"],
+  );
+  assert.deepEqual(v.asked, ["?limit=100", "?limit=100&before=s151", "?limit=100&before=s51"]);
+});
+
+test("reading the sessions stops at its cap, the newest kept", async (t) => {
+  const v = pagedVoice(listedMax + 500);
+  const route = productRoutes({
+    voice: "http://voice",
+    key,
+    user: await userFolder(t),
+    fetcher: v.fetcher,
+  });
+  const res = reply();
+  await route(request("/sessions", "GET"), res);
+  const listed: { id: string }[] = JSON.parse(res.body).sessions;
+  assert.equal(listed.length, listedMax);
+  assert.equal(listed[0].id, `s${listedMax + 500}`);
+  assert.equal(v.asked.length, listedMax / 100);
 });

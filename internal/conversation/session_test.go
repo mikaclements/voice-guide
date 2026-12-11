@@ -38,12 +38,12 @@ type countingItems struct {
 	byID  int
 }
 
-func (c *countingItems) Current(ctx context.Context, ws, u uuid.UUID, kinds []string, agent uuid.UUID, limit int) ([]usercontext.Item, error) {
+func (c *countingItems) Current(ctx context.Context, ws, u uuid.UUID, kinds []string, agent uuid.UUID, leaveOut []uuid.UUID, limit int) ([]usercontext.Item, error) {
 	c.reads++
 	if c.err != nil {
 		return nil, c.err
 	}
-	return c.Items.Current(ctx, ws, u, kinds, agent, limit)
+	return c.Items.Current(ctx, ws, u, kinds, agent, leaveOut, limit)
 }
 
 func (c *countingItems) ByID(ctx context.Context, ws, u uuid.UUID, ids []uuid.UUID) ([]usercontext.Item, error) {
