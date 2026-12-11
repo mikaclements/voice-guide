@@ -98,6 +98,9 @@ jobs:
   size:
     if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'size-exception')
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -105,5 +108,15 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # Counted against the branch the pull request sits on. In a linked stack the event gives main as
+      # every pull request's base, so the count would take in every pull request below; the API gives
+      # the real one. The pull request's own head, not the merge with main, so main's newer commits
+      # stay out of the count.
       - name: Count changed lines
-        run: python3 scripts/pr_size.py "origin/${{ github.base_ref }}" HEAD
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          base=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .base.ref)
+          python3 scripts/pr_size.py "origin/$base" "$HEAD_SHA"
