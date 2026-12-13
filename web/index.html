@@ -17,6 +17,7 @@
         --surface: #fff;
         --subtle: #f0f2f5;
         --line: #e3e6eb;
+        --scroll: #c4c9d2;
         --text: #171b24;
         --muted: #5d6676;
         --accent: #4f46e5;
@@ -142,13 +143,18 @@
 
       .past-sessions { display: flex; flex-direction: column; gap: 0.5rem; padding: 1rem 1.25rem 0.75rem; }
       .card-head { display: flex; align-items: center; justify-content: space-between; }
-      .past-list { list-style: none; margin: 0 -0.75rem; padding: 0; }
+      /* The list scrolls in a box of its own, so a long history never stretches the page: up to
+         60% of the screen on a phone (a round guess, leaving the start form in reach), and the rest of
+         its column on a wide screen. */
+      .past-list { list-style: none; margin: 0 -0.75rem; padding: 0; max-height: min(60svh, 32rem); overflow-y: auto; }
       .past { border-radius: var(--radius); transition: background var(--ease); }
       .past-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.1rem 0.5rem; width: 100%; box-sizing: border-box; padding: 0.6rem 0.75rem 0.2rem; text-align: left; font-weight: inherit; background: none; border: 0; border-radius: var(--radius); min-height: 0; }
       .past-head .who { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .past-head .badge { grid-area: 1 / 2; }
       .past-head .when { grid-column: 1 / -1; color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
-      .past .summary { padding: 0 0.75rem 0.65rem; color: var(--muted); font-size: 0.875rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+      /* The space under the summary is a margin, outside the box the two-line cut clips, so the third
+         line never shows through it. */
+      .past .summary { padding: 0 0.75rem; margin-bottom: 0.65rem; color: var(--muted); font-size: 0.875rem; white-space: pre-wrap; overflow-wrap: anywhere; }
       .past:not(.open) .summary { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
       /* The conversation: its head with the session's state and controls, the transcript scrolling
@@ -207,6 +213,10 @@
         .test-layout { height: 100%; max-width: 90rem; margin: 0 auto; box-sizing: border-box; padding: 1.5rem; display: grid; grid-template-columns: 22rem minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 1.5rem; }
         .setup { grid-area: 1 / 1; overflow-y: auto; margin: -0.25rem; padding: 0.25rem 0.25rem 1rem; }
         .conversation { grid-area: 1 / 2; }
+        /* The past sessions fill what the start form leaves of the column, at least 16rem (about four
+           sessions); with the settings open on a short screen, the column scrolls instead. */
+        .past-sessions { flex: 1 1 0; min-height: 16rem; }
+        .past-list { flex: 1; min-height: 0; max-height: none; }
       }
       /* Narrower, as on a phone: one column, and a session's conversation fills the screen below the
          header, the start form and the past sessions after it. */
@@ -215,6 +225,16 @@
         .conversation { height: calc(100svh - var(--top) - 1.5rem); min-height: 22rem; }
         .test-layout[data-session="none"] .conversation { display: none; }
         .turn { max-width: 90%; }
+      }
+      /* Scroll bars always drawn on the boxes that scroll on their own, since macOS otherwise hides
+         them until scrolled and a long transcript or list looks cut off. Chrome and Safari draw these;
+         Firefox, which doesn't, gets the standard properties, which Chrome would otherwise prefer and
+         hide them again. */
+      :is(.lines, .past-list, .setup, .notices)::-webkit-scrollbar { width: 10px; }
+      :is(.lines, .past-list, .setup, .notices)::-webkit-scrollbar-track { background: transparent; }
+      :is(.lines, .past-list, .setup, .notices)::-webkit-scrollbar-thumb { background: var(--scroll) padding-box; border: 2px solid transparent; border-radius: 999px; }
+      @supports not selector(::-webkit-scrollbar) {
+        :is(.lines, .past-list, .setup, .notices) { scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; }
       }
       /* Hover effects only where a pointer hovers: on a touch screen they would stick after a tap. */
       @media (hover: hover) {
