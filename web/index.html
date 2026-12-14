@@ -99,7 +99,7 @@
 
       /* The header: the title and the two tabs as one rounded switch. */
       header.top { position: sticky; top: 0; z-index: 10; background: rgb(244 245 247 / 85%); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
-      .top-inner { max-width: 90rem; height: var(--top); margin: 0 auto; padding: 0 1.5rem; box-sizing: border-box; display: flex; align-items: center; gap: 1.25rem; }
+      .top-inner { height: var(--top); padding: 0 1.5rem; box-sizing: border-box; display: flex; align-items: center; gap: 1.25rem; }
       .top h1 { font-size: 1.05rem; font-weight: 650; letter-spacing: -0.01em; margin: 0; }
       .tabs { display: flex; gap: 0.15rem; padding: 0.2rem; background: #e8eaee; border-radius: 999px; }
       .tabs a { padding: 0.3rem 0.95rem; border-radius: 999px; color: var(--muted); font-weight: 550; text-decoration: none; transition: background var(--ease), color var(--ease); }
@@ -107,7 +107,7 @@
 
       /* The Agents tab: one column, lined up with the header at any width; on a wide screen the tab
          scrolls on its own, its scroll bar at the window's edge. */
-      .agents { padding: 0.5rem max(1.5rem, calc((100% - 90rem) / 2 + 1.5rem)) 1.5rem; }
+      .agents { padding: 0.5rem 1.5rem 1.5rem; }
       .agents > * { max-width: 44rem; }
       .row { display: flex; gap: 0.5rem; margin: 1rem 0; }
       .row > input, .row > select { flex: 1; }
@@ -215,10 +215,10 @@
 
       /* From 60rem, the start form and the past sessions in a column of their own beside the
          conversation, each scrolling on its own: 22rem holds the form's two settings side by side, and
-         at 60rem leaves the conversation about 34rem, a line of about 70 characters. The Test tab widens
-         to 90rem. */
+         at 60rem leaves the conversation about 34rem, a line of about 70 characters. The Test tab fills
+         the window's width, as its height; a turn stays at most 42rem wide however wide it grows. */
       @media (width >= 60rem) {
-        .test-layout { max-width: 90rem; margin: 0 auto; padding: 1.5rem; display: grid; grid-template-columns: 22rem minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 1.5rem; }
+        .test-layout { padding: 1.5rem; display: grid; grid-template-columns: 22rem minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 1.5rem; }
         .setup { grid-area: 1 / 1; }
         .conversation { grid-area: 1 / 2; }
       }
