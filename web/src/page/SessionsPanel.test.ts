@@ -145,7 +145,7 @@ const past = (rest: Partial<PastSession>): PastSession => ({
   ...rest,
 });
 
-const pastOn = { continue: none, hide: none, unhide: none };
+const pastOn = { continue: none, delete: none, confirmDelete: none, cancelDelete: none };
 const list = (
   sessions: PastSession[],
   rest: Partial<Parameters<typeof panel.PastSessions>[0]> = {},
@@ -157,7 +157,8 @@ const list = (
       loading: false,
       error: "",
       refresh: none,
-      hiddenCount: 0,
+      confirming: "",
+      deleting: false,
       busy: false,
       continuable: (id: string) => id === "a1",
       on: pastOn,
@@ -185,7 +186,7 @@ test("past sessions list the agent, when each started on the page's clock, to th
   assert.match(html, />Refresh<\/button>/);
 });
 
-test("a past session still live, or whose summary is coming or won't come, has a badge saying so, and one with no summary nothing to open", () => {
+test("a past session still live, or whose summary is coming or won't come, has a badge saying so, and one with no summary shows nothing until pressed", () => {
   const badge = (rest: Partial<PastSession>) =>
     list([past(rest)]).match(/class="badge[^"]*">[^<]*/)?.[0];
   assert.equal(
@@ -196,8 +197,11 @@ test("a past session still live, or whose summary is coming or won't come, has a
   assert.equal(badge({ summary: null, summary_status: "none" }), 'class="badge">No summary');
   assert.equal(badge({}), undefined);
   const live = list([past({ ended_at: null, summary: null, summary_status: null })]);
-  assert.match(live, /<div class="past-head"><span class="who">/);
-  assert.doesNotMatch(live, /<button type="button" class="past-head"|class="summary"|· \d/);
+  assert.match(
+    live,
+    /<button type="button" class="past-head" aria-expanded="false"><span class="who">/,
+  );
+  assert.doesNotMatch(live, /class="summary"|· \d/);
 });
 
 test("a past session's time is the time alone today, the day this year, the date before, on the clock where the page is read", () => {
@@ -444,11 +448,11 @@ test("the past sessions are read again after a start voice answered with its ses
   assert.deepEqual((["none", "live", "over"] as const).map(panel.relistOn), [false, false, true]);
 });
 
-test("each past conversation has Continue while its agent is listed, waiting while a start is on its way, and Hide, whose title says voice keeps it", () => {
+test("each past conversation has Continue while its agent is listed, waiting while a start is on its way, and Delete", () => {
   const actions = (html: string) => html.match(/<div class="past-actions">.*?<\/div>/)?.[0];
   assert.equal(
     actions(list([past({})])),
-    '<div class="past-actions"><button type="button" class="quiet">Continue</button><button type="button" class="quiet" title="Hides it in this browser; voice keeps it">Hide</button></div>',
+    '<div class="past-actions"><button type="button" class="quiet">Continue</button><button type="button" class="quiet">Delete</button></div>',
   );
   assert.match(actions(list([past({})], { busy: true })) ?? "", /disabled="">Continue</);
   assert.doesNotMatch(actions(list([past({ agent_id: "gone" })])) ?? "", /Continue/);
@@ -456,37 +460,57 @@ test("each past conversation has Continue while its agent is listed, waiting whi
   assert.match(list([past({})]), /<div class="summary">[^<]*<\/div><div class="past-actions">/);
 });
 
-test("Continue hands on the conversation's newest session and Hide its conversation", () => {
+test("Continue hands on the conversation's newest session and Delete its conversation", () => {
   const said: string[] = [];
   const on = {
+    ...pastOn,
     continue: (s: PastSession) => said.push(`continue ${s.id} of ${s.conversation}`),
-    hide: (c: string) => said.push(`hide ${c}`),
-    unhide: none,
+    delete: (c: string) => said.push(`delete ${c}`),
   };
   const conversation = panel.conversations(listed).find((c) => c[0].conversation === "s1");
   assert.ok(conversation);
   // The presses use no hooks, so they are called as a function and their handlers pressed directly.
-  const el = panel.PastActions({ conversation, continuable: true, busy: false, on });
+  const props = {
+    conversation,
+    continuable: true,
+    busy: false,
+    confirming: false,
+    deleting: false,
+  };
+  const el = panel.PastActions({ ...props, on });
   for (const button of el.props.children) button?.props.onClick();
-  assert.deepEqual(said, ["continue s4 of s1", "hide s1"]);
+  assert.deepEqual(said, ["continue s4 of s1", "delete s1"]);
 });
 
-test("hidden conversations leave the list and the picker, and a press shows them again", () => {
-  const { kept, count } = panel.unhidden(listed, ["s1", "gone"]);
-  assert.deepEqual(
-    kept.map((s) => s.id),
-    ["s5", "c1"],
-  );
-  assert.equal(count, 1, "only those listed are counted");
-  assert.deepEqual(
-    panel.pickable(kept, "a1").map((c) => c[0].id),
-    ["s5"],
-  );
+test("Delete asks first beneath its conversation, saying what goes and what stays, and holds both presses while it runs", () => {
+  const asked = list([past({})], { confirming: "s1" });
   assert.match(
-    list(kept, { hiddenCount: count }),
-    /<button type="button" class="quiet">Show 1 hidden<\/button>/,
+    asked,
+    /<button type="button" class="quiet" disabled="">Delete<\/button><\/div><div class="confirm" role="alertdialog" aria-label="Delete this conversation"><p>Delete this conversation\? It&#x27;s gone from every browser, and a session still running in it ends\. voice-guide keeps its record\.<\/p><div class="row"><button type="button" class="danger">Delete conversation<\/button><button type="button">Keep it<\/button><\/div><\/div><\/li>/,
   );
-  assert.doesNotMatch(list(listed), /hidden<\/button>/);
-  assert.match(list([], { hiddenCount: 2 }), /Every past session is hidden\./);
-  assert.doesNotMatch(list([], { hiddenCount: 2 }), /No past sessions yet/);
+  assert.doesNotMatch(list([past({})]), /alertdialog/);
+  assert.doesNotMatch(list([past({})], { confirming: "other" }), /alertdialog/);
+  assert.match(
+    list([past({})], { confirming: "s1", deleting: true }),
+    /class="danger" disabled="">Delete conversation<\/button><button type="button" disabled="">Keep it/,
+  );
+});
+
+test("every past conversation can be pressed, and one with no summary says why", () => {
+  assert.match(
+    list([past({ summary: null, summary_status: "none" })]),
+    /<button type="button" class="past-head" aria-expanded="false">/,
+  );
+  assert.equal(
+    panel.noSummary(past({ ended_at: null, summary_status: null })),
+    "Live: its summary comes once it ends.",
+  );
+  assert.equal(
+    panel.noSummary(past({ summary: null, summary_status: "pending" })),
+    "Its summary is being written; press Refresh in a few seconds.",
+  );
+  assert.equal(
+    panel.noSummary(past({ summary: null, summary_status: "none" })),
+    "No summary: the agent asks for none, nothing was said, or writing it failed.",
+  );
 });

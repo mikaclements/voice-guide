@@ -161,6 +161,9 @@
       .past-actions { grid-area: 1 / 2; display: flex; gap: 0.1rem; padding-right: 0.4rem; }
       /* Smaller than a form's controls, and still above WCAG's 24px least target size. */
       .past-actions .quiet { font-size: 0.8rem; padding: 0.3rem 0.6rem; min-height: 0; }
+      /* A conversation's delete confirm spans the row beneath its head and presses. */
+      .past .confirm { grid-column: 1 / -1; padding: 0 0.75rem 0.65rem; font-size: 0.875rem; }
+      .past .confirm p { margin: 0 0 0.5rem; }
       .past-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.1rem 0.5rem; width: 100%; box-sizing: border-box; padding: 0.6rem 0.75rem 0.2rem; text-align: left; font-weight: inherit; background: none; border: 0; border-radius: var(--radius); min-height: 0; }
       .past-head .who { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .past-head .badge { grid-area: 1 / 2; }

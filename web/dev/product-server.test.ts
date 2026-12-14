@@ -656,3 +656,77 @@ test("reading the sessions stops at its cap, the newest kept", async (t) => {
   assert.equal(listed[0].id, `s${listedMax + 500}`);
   assert.equal(v.asked.length, listedMax / 100);
 });
+
+// A voice that answers every call with the given status, recording each call's method and URL.
+function deletingVoice(status: number) {
+  const calls: { method?: string; url: string; auth: string | null }[] = [];
+  const fetcher = (async (url: string, init?: RequestInit) => {
+    calls.push({
+      method: init?.method,
+      url,
+      auth: new Headers(init?.headers).get("Authorization"),
+    });
+    return status === 204
+      ? new Response(null, { status })
+      : Response.json({ detail: "no such conversation" }, { status });
+  }) as typeof fetch;
+  return { fetcher, calls };
+}
+
+const conversationId = "01a27531-82f2-7ad2-abf3-2c0ba26f2171";
+
+test("a conversation is deleted through voice with the key, for the placeholder user, and voice's answer comes back", async (t) => {
+  const user = await userFolder(t);
+  for (const status of [204, 404]) {
+    const v = deletingVoice(status);
+    const route = productRoutes({ voice: "http://voice", key, user, fetcher: v.fetcher });
+    const res = reply();
+    await route(
+      request("/delete-conversation", "POST", JSON.stringify({ conversation: conversationId })),
+      res,
+    );
+    assert.equal(res.statusCode, status);
+    assert.deepEqual(v.calls, [
+      {
+        method: "DELETE",
+        url: `http://voice/v1/users/keeper-1/conversations/${conversationId}`,
+        auth: `Bearer ${key}`,
+      },
+    ]);
+    assert.doesNotMatch(res.body, /product-key/, "the key never reaches the page");
+  }
+});
+
+test("a delete without a conversation's ID, or from another site, is refused before voice is asked", async (t) => {
+  const v = deletingVoice(204);
+  const route = productRoutes({
+    voice: "http://voice",
+    key,
+    user: await userFolder(t),
+    fetcher: v.fetcher,
+  });
+  const asked = (body: string, headers: Record<string, string> = {}) => ({
+    ...request("/delete-conversation", "POST", body),
+    headers: { "content-type": "application/json", host: "127.0.0.1:5173", ...headers },
+  });
+  const cases: [ReturnType<typeof asked>, number, string][] = [
+    [asked("{}"), 400, "no ID"],
+    [asked(JSON.stringify({ conversation: "../sessions" })), 400, "not a UUID"],
+    [
+      asked(JSON.stringify({ conversation: conversationId }), { "sec-fetch-site": "cross-site" }),
+      403,
+      "another site",
+    ],
+    [
+      asked(JSON.stringify({ conversation: conversationId }), { origin: "https://evil.example" }),
+      403,
+      "another origin",
+    ],
+  ];
+  for (const [req, status, what] of cases) {
+    const res = reply();
+    await route(req, res);
+    assert.equal(res.statusCode, status, what);
+  }
+  assert.deepEqual(v.calls, [], "voice is never asked");
+});
