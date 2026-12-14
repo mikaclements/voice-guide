@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import type { ProblemError } from "../client/api.ts";
+import { readHidden, saveHidden } from "./hidden.ts";
 import {
   type Agent,
   contextFor,
@@ -55,6 +56,14 @@ export function conversations(sessions: PastSession[]): PastSession[][] {
     else by.set(s.conversation, [s]);
   }
   return [...by.values()];
+}
+
+// The listed sessions less those of the hidden conversations, and how many listed conversations
+// are hidden.
+export function unhidden(sessions: PastSession[], hidden: string[]) {
+  const kept = sessions.filter((s) => !hidden.includes(s.conversation));
+  const gone = new Set(sessions.map((s) => s.conversation).filter((c) => hidden.includes(c)));
+  return { kept, count: gone.size };
 }
 
 // The conversations a start with the agent can continue: only its own, since voice refuses
@@ -330,28 +339,59 @@ type PastSessionsProps = {
   // What listing the sessions failed with.
   error: string;
   refresh(): void;
+  // How many listed conversations are hidden, which a press shows again.
+  hiddenCount: number;
+  // Whether a start is on its way or the session on the page holds the controls, so Continue waits.
+  busy: boolean;
+  // Whether a conversation with the agent can be continued: only an agent still listed.
+  continuable(agentId: string): boolean;
+  on: PastOn;
+};
+
+type PastOn = {
+  continue(newest: PastSession): void;
+  hide(conversation: string): void;
+  unhide(): void;
 };
 
 // The placeholder user's conversations, each once by its newest session, newest first: for each, the
 // agent, when that session started and how long it ran, how many sessions the conversation holds when
 // more than one, a badge while it is live or its summary isn't written, and the conversation's newest
-// written summary's first lines, which a press opens whole.
+// written summary's first lines, which a press opens whole, and beside each, Continue and Hide.
 export function PastSessions(props: PastSessionsProps) {
-  const { sessions, agentName, loading, error, refresh } = props;
+  const { sessions, agentName, loading, error, refresh, hiddenCount, busy, continuable, on } =
+    props;
   return (
     <section className="past-sessions card" aria-labelledby="past-sessions">
       <div className="card-head">
         <h2 id="past-sessions">Past sessions</h2>
-        <button type="button" className="quiet" onClick={refresh} disabled={loading}>
-          Refresh
-        </button>
+        <div className="card-actions">
+          {hiddenCount > 0 && (
+            <button type="button" className="quiet" onClick={on.unhide}>
+              Show {hiddenCount} hidden
+            </button>
+          )}
+          <button type="button" className="quiet" onClick={refresh} disabled={loading}>
+            Refresh
+          </button>
+        </div>
       </div>
       {error && <p className="error">{error}</p>}
-      {!error && !loading && !sessions.length && <p className="hint">No past sessions yet.</p>}
+      {!error && !loading && !sessions.length && (
+        <p className="hint">
+          {hiddenCount ? "Every past session is hidden." : "No past sessions yet."}
+        </p>
+      )}
       {sessions.length > 0 && (
         <ul className="past-list">
           {conversations(sessions).map((c) => (
-            <Past key={c[0].conversation} conversation={c} agent={agentName(c[0].agent_id)} />
+            <Past key={c[0].conversation} conversation={c} agent={agentName(c[0].agent_id)}>
+              <PastActions
+                conversation={c}
+                continuable={continuable(c[0].agent_id)}
+                {...{ busy, on }}
+              />
+            </Past>
           ))}
         </ul>
       )}
@@ -359,10 +399,40 @@ export function PastSessions(props: PastSessionsProps) {
   );
 }
 
+// A conversation's presses: Continue, while its agent is listed, starts the start form with the
+// agent and the conversation picked; Hide takes the conversation out of the list in this browser
+// only, so its title says voice keeps it.
+export function PastActions(props: {
+  conversation: PastSession[];
+  continuable: boolean;
+  busy: boolean;
+  on: PastOn;
+}) {
+  const { conversation: c, continuable, busy, on } = props;
+  return (
+    <div className="past-actions">
+      {continuable && (
+        <button type="button" className="quiet" onClick={() => on.continue(c[0])} disabled={busy}>
+          Continue
+        </button>
+      )}
+      <button
+        type="button"
+        className="quiet"
+        title="Hides it in this browser; voice keeps it"
+        onClick={() => on.hide(c[0].conversation)}
+      >
+        Hide
+      </button>
+    </div>
+  );
+}
+
 // A summary's state, when it says more than the summary itself.
 const badges = { pending: "Summary coming", none: "No summary" } as const;
 
-function Past({ conversation: c, agent }: { conversation: PastSession[]; agent: string }) {
+function Past(props: { conversation: PastSession[]; agent: string; children: ReactNode }) {
+  const { conversation: c, agent, children } = props;
   const [open, setOpen] = useState(false);
   const [s] = c;
   const written = newestWritten(c);
@@ -399,6 +469,7 @@ function Past({ conversation: c, agent }: { conversation: PastSession[]; agent: 
         <div className="past-head">{head}</div>
       )}
       {summary && <div className="summary">{summary}</div>}
+      {children}
     </li>
   );
 }
@@ -437,6 +508,12 @@ export function SessionsPanel(props: {
   const [listError, setListError] = useState("");
   // The conversation picked to continue, by its ID, so a list read again has its newest session.
   const [conversation, setConversation] = useState("");
+  // The conversations hidden from the list, read once from this browser.
+  const [hidden, setHidden] = useState(readHidden);
+  // The agent whose documents are in, so a Continue pressed on a past conversation sends the start
+  // form only once its agent's documents are, as a press of the form's own Continue would.
+  const [documentsFor, setDocumentsFor] = useState("");
+  const [continuePressed, setContinuePressed] = useState(false);
 
   const refresh = useCallback(() => {
     setLoading(true);
@@ -465,19 +542,36 @@ export function SessionsPanel(props: {
     if (!agentId) return;
     let current = true;
     setDocuments([]);
+    setDocumentsFor("");
     contextFor(agentId).then(
       (docs) => {
         if (!current) return;
         setDocuments(docs);
         setDocumentsError("");
+        setDocumentsFor(agentId);
       },
-      (e: unknown) => current && setDocumentsError(message(e)),
+      (e: unknown) => {
+        if (!current) return;
+        setDocumentsError(message(e));
+        setDocumentsFor(agentId);
+      },
     );
     return () => {
       current = false;
     };
   }, [agentId, asks]);
-  const { offered, continues, continuing } = pressFor(sessions, agentId, conversation);
+  // Sent through the form, so a bad speed holds it back there, as with any other press that starts.
+  useEffect(() => {
+    if (!continuePressed || documentsFor !== agentId) return;
+    setContinuePressed(false);
+    document.querySelector<HTMLFormElement>(`#${startFormId}`)?.requestSubmit();
+  }, [continuePressed, documentsFor, agentId]);
+  const { kept, count } = unhidden(sessions, hidden);
+  const { offered, continues, continuing } = pressFor(kept, agentId, conversation);
+  const hide = (ids: string[]) => {
+    setHidden(ids);
+    saveHidden(ids);
+  };
 
   return (
     <div className="test-layout" data-session={session}>
@@ -514,8 +608,22 @@ export function SessionsPanel(props: {
           }}
         />
         <PastSessions
-          {...{ sessions, loading, error: listError, refresh }}
+          {...{ loading, refresh, busy }}
+          sessions={kept}
+          error={listError}
+          hiddenCount={count}
           agentName={(id) => agents.find((a) => a.id === id)?.name ?? id}
+          continuable={(id) => agents.some((a) => a.id === id)}
+          on={{
+            continue: (newest) => {
+              onAgent(newest.agent_id);
+              setConversation(newest.conversation);
+              setContinuePressed(true);
+            },
+            hide: (c) => hide([...hidden, c]),
+            // Every ID goes, those no longer listed too, so the stored list never only grows.
+            unhide: () => hide([]),
+          }}
         />
       </div>
     </div>

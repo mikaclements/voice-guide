@@ -142,7 +142,11 @@ const past = (rest: Partial<PastSession>): PastSession => ({
   ...rest,
 });
 
-const list = (sessions: PastSession[], rest: { loading?: boolean; error?: string } = {}) =>
+const pastOn = { continue: none, hide: none, unhide: none };
+const list = (
+  sessions: PastSession[],
+  rest: Partial<Parameters<typeof panel.PastSessions>[0]> = {},
+) =>
   renderToStaticMarkup(
     createElement(panel.PastSessions, {
       sessions,
@@ -150,6 +154,10 @@ const list = (sessions: PastSession[], rest: { loading?: boolean; error?: string
       loading: false,
       error: "",
       refresh: none,
+      hiddenCount: 0,
+      busy: false,
+      continuable: (id: string) => id === "a1",
+      on: pastOn,
       ...rest,
     }),
   );
@@ -415,4 +423,51 @@ test("the past sessions are read again after a start voice answered with its ses
     assert.equal(panel.relistAfter(failure), false, what);
   }
   assert.deepEqual((["none", "live", "over"] as const).map(panel.relistOn), [false, false, true]);
+});
+
+test("each past conversation has Continue while its agent is listed, waiting while a start is on its way, and Hide, whose title says voice keeps it", () => {
+  const actions = (html: string) => html.match(/<div class="past-actions">.*?<\/div>/)?.[0];
+  assert.equal(
+    actions(list([past({})])),
+    '<div class="past-actions"><button type="button" class="quiet">Continue</button><button type="button" class="quiet" title="Hides it in this browser; voice keeps it">Hide</button></div>',
+  );
+  assert.match(actions(list([past({})], { busy: true })) ?? "", /disabled="">Continue</);
+  assert.doesNotMatch(actions(list([past({ agent_id: "gone" })])) ?? "", /Continue/);
+  // After the summary, so the head and its summary read in order; the layout puts the presses beside the head.
+  assert.match(list([past({})]), /<div class="summary">[^<]*<\/div><div class="past-actions">/);
+});
+
+test("Continue hands on the conversation's newest session and Hide its conversation", () => {
+  const said: string[] = [];
+  const on = {
+    continue: (s: PastSession) => said.push(`continue ${s.id} of ${s.conversation}`),
+    hide: (c: string) => said.push(`hide ${c}`),
+    unhide: none,
+  };
+  const conversation = panel.conversations(listed).find((c) => c[0].conversation === "s1");
+  assert.ok(conversation);
+  // The presses use no hooks, so they are called as a function and their handlers pressed directly.
+  const el = panel.PastActions({ conversation, continuable: true, busy: false, on });
+  for (const button of el.props.children) button?.props.onClick();
+  assert.deepEqual(said, ["continue s4 of s1", "hide s1"]);
+});
+
+test("hidden conversations leave the list and the picker, and a press shows them again", () => {
+  const { kept, count } = panel.unhidden(listed, ["s1", "gone"]);
+  assert.deepEqual(
+    kept.map((s) => s.id),
+    ["s5", "c1"],
+  );
+  assert.equal(count, 1, "only those listed are counted");
+  assert.deepEqual(
+    panel.pickable(kept, "a1").map((c) => c[0].id),
+    ["s5"],
+  );
+  assert.match(
+    list(kept, { hiddenCount: count }),
+    /<button type="button" class="quiet">Show 1 hidden<\/button>/,
+  );
+  assert.doesNotMatch(list(listed), /hidden<\/button>/);
+  assert.match(list([], { hiddenCount: 2 }), /Every past session is hidden\./);
+  assert.doesNotMatch(list([], { hiddenCount: 2 }), /No past sessions yet/);
 });
