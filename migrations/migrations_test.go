@@ -261,3 +261,38 @@ func TestConversationsMigrateUpMakingEachSessionWithoutOneTheFirstOfItsOwnAndDow
 		t.Errorf("%d columns and indexes left after migrating down, %v; want none", left, err)
 	}
 }
+
+// beforeStatus is the last migration before agents kept a status.
+const beforeStatus = 35
+
+func TestAnAgentIsActiveOrDeletedAndItsStatusMigratesDownWithoutTraceAndUpActive(t *testing.T) {
+	ctx := context.Background()
+	pool := databaseWithAgent(t) // added naming no status, as the release before adds an agent
+	var status string
+	if err := pool.QueryRow(ctx, "SELECT status FROM agent.agents").Scan(&status); err != nil || status != "active" {
+		t.Errorf("an agent added naming no status is %q, %v; want active", status, err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE agent.agents SET status = 'archived'"); code(err) != "23514" {
+		t.Errorf("status archived: err = %v, want a check violation", err)
+	}
+	db := stdlib.OpenDBFromPool(pool)
+	defer func() { _ = db.Close() }()
+	p, err := goose.NewProvider(goose.DialectPostgres, db, migrations.Files)
+	if err != nil {
+		t.Fatalf("read migrations: %v", err)
+	}
+	if _, err := p.DownTo(ctx, beforeStatus); err != nil {
+		t.Fatalf("migrate down to before the status: %v", err)
+	}
+	var left int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'agent' AND table_name = 'agents' AND column_name IN ('status', 'status_changed_at')").Scan(&left); err != nil || left != 0 {
+		t.Errorf("%d columns left after migrating down, %v; want none", left, err)
+	}
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatalf("migrate up: %v", err)
+	}
+	var sinceAdded bool
+	if err := pool.QueryRow(ctx, "SELECT status, status_changed_at = created_at FROM agent.agents").Scan(&status, &sinceAdded); err != nil || status != "active" || !sinceAdded {
+		t.Errorf("an agent added before the status is %q, since it was added %v, %v; want active since it was added", status, sinceAdded, err)
+	}
+}

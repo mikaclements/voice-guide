@@ -385,6 +385,17 @@ curl https://voice.example.com/v1/agents/01a1de84-fbfc-7758-9af4-3ced6d8a90cc \
 
 It answers with the agent as its file wrote it, under the settings block's names: `id`, `name`, `description`, `reads`, `session_context`, `summary`, `opens`, `model`, `voice`, `speed` and `persona`, plus `version`, its number, and `published_at`, in UTC. `summary` is the mapping form, `{"instruction", "model", "schema", "documents"}`, even when the file wrote the instruction alone, and `opens` is `"agent"` or `"user"`. A setting the file leaves out is `null` (`summary`, `model`, `voice`, `speed`, and `model` and `schema` within `summary`), so the server's own applies; a list it leaves out is `[]`, and a missing `description` is `""`. Another workspace's agent, or one never published, is `404`; a key without `publish_agents` is `403`.
 
+### Delete an agent
+
+A key holding `publish_agents` deletes one of the workspace's agents:
+
+```sh
+curl -X DELETE https://voice.example.com/v1/agents/01a1de84-fbfc-7758-9af4-3ced6d8a90cc \
+  -H "Authorization: Bearer <product key with publish_agents>"
+```
+
+It answers `204` with no body. The agent is marked deleted and nothing is removed: the agent list leaves it out, reading it is `404`, and starting or continuing a session with it is `404`, no such agent. A session already live with it runs to its end, and the user's past sessions with it are listed and read as before. Deleting it again is `204` too, changing nothing, so a retry is safe. Publishing its file again makes it active, with no new version when the file is unchanged; while the file stays in a folder the publish script reads, the next publish brings the agent back. Another workspace's agent, or one never published, is `404`; a key without `publish_agents` is `403`; `503` means the database couldn't be reached, so send it again.
+
 <a id="new-workspace"></a>
 ### One workspace for each product
 

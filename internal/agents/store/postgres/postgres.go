@@ -30,7 +30,7 @@ func New(pool *pgxpool.Pool) *Versions {
 	return &Versions{pool: pool}
 }
 
-// Newest returns the newest version of each of the workspace's agents, by name.
+// Newest returns the newest version of each of the workspace's active agents, by name.
 func (s *Versions) Newest(ctx context.Context, workspace uuid.UUID) ([]agents.Version, error) {
 	rows, err := db.New(s.pool).NewestVersions(ctx, workspace)
 	if err != nil {
@@ -72,8 +72,9 @@ func (s *Versions) Version(ctx context.Context, workspace, agent uuid.UUID, numb
 }
 
 // Save stores a as its next version unless the newest version has the same
-// hash. The agent's row stays locked until the save commits, so two saves of
-// one agent take turns choosing the next number.
+// hash, and makes a deleted agent active again either way. The agent's row
+// stays locked until the save commits, so two saves of one agent take turns
+// choosing the next number, and a delete waits for the save.
 func (s *Versions) Save(ctx context.Context, workspace uuid.UUID, a agents.Agent, hash string) (int, bool, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -94,6 +95,9 @@ func (s *Versions) Save(ctx context.Context, workspace uuid.UUID, a agents.Agent
 	} else if err != nil {
 		return 0, false, fmt.Errorf("lock the agent: %w", err)
 	}
+	if err := q.ActivateAgent(ctx, db.ActivateAgentParams{ID: a.ID, WorkspaceID: workspace}); err != nil {
+		return 0, false, fmt.Errorf("make the agent active: %w", err)
+	}
 
 	newest, err := q.NewestVersionOf(ctx, db.NewestVersionOfParams{WorkspaceID: workspace, AgentID: a.ID})
 	switch {
@@ -101,6 +105,10 @@ func (s *Versions) Save(ctx context.Context, workspace uuid.UUID, a agents.Agent
 	case err != nil:
 		return 0, false, fmt.Errorf("read the agent's newest version: %w", err)
 	case newest.ContentHash == hash:
+		// Committed all the same, so a deleted agent published again unchanged is active again.
+		if err := tx.Commit(ctx); err != nil {
+			return 0, false, fmt.Errorf("commit the agent's status: %w", err)
+		}
 		return int(newest.Version), false, nil
 	}
 	// The columns hold an empty list, never NULL, and pgx sends a nil slice as NULL.
@@ -121,6 +129,20 @@ func (s *Versions) Save(ctx context.Context, workspace uuid.UUID, a agents.Agent
 		return 0, false, fmt.Errorf("commit the agent version: %w", err)
 	}
 	return int(next), true, nil
+}
+
+// Delete marks one of the workspace's agents deleted, or returns
+// agents.ErrNotFound when the workspace has no such agent. One deleted already
+// stays as it is.
+func (s *Versions) Delete(ctx context.Context, workspace, agent uuid.UUID) error {
+	changed, err := db.New(s.pool).DeleteAgent(ctx, db.DeleteAgentParams{ID: agent, WorkspaceID: workspace})
+	switch {
+	case err != nil:
+		return fmt.Errorf("mark the agent deleted: %w", err)
+	case changed == 0:
+		return agents.ErrNotFound
+	}
+	return nil
 }
 
 func version(id uuid.UUID, number int32, name, description string, reads, sessionContext []string, persona, summary string, opens bool, model, voice string, speed float64) agents.Version {

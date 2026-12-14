@@ -23,6 +23,7 @@ type history struct {
 	workspace uuid.UUID
 	versions  []agents.Version // versions[i] is number i+1
 	hashes    []string
+	deleted   bool
 }
 
 // New returns an empty store.
@@ -30,13 +31,13 @@ func New() *Versions {
 	return &Versions{agents: make(map[uuid.UUID]*history)}
 }
 
-// Newest returns the newest version of each of the workspace's agents, by name.
+// Newest returns the newest version of each of the workspace's active agents, by name.
 func (f *Versions) Newest(_ context.Context, workspace uuid.UUID) ([]agents.Version, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []agents.Version
 	for _, h := range f.agents {
-		if h.workspace == workspace {
+		if h.workspace == workspace && !h.deleted {
 			out = append(out, clone(h.versions[len(h.versions)-1]))
 		}
 	}
@@ -57,7 +58,8 @@ func (f *Versions) Version(_ context.Context, workspace, agent uuid.UUID, number
 	return clone(h.versions[number-1]), nil
 }
 
-// Save stores a as its next version unless the newest version has the same hash.
+// Save stores a as its next version unless the newest version has the same
+// hash, and makes a deleted agent active again either way.
 func (f *Versions) Save(_ context.Context, workspace uuid.UUID, a agents.Agent, hash string) (int, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -69,12 +71,26 @@ func (f *Versions) Save(_ context.Context, workspace uuid.UUID, a agents.Agent, 
 	case h.workspace != workspace:
 		return 0, false, agents.ErrAgentInAnotherWorkspace
 	case h.hashes[len(h.hashes)-1] == hash:
+		h.deleted = false
 		return len(h.versions), false, nil
 	}
+	h.deleted = false
 	n := len(h.versions) + 1
 	h.versions = append(h.versions, clone(agents.Version{Agent: a, Number: n, PublishedAt: time.Now()}))
 	h.hashes = append(h.hashes, hash)
 	return n, true, nil
+}
+
+// Delete marks one of the workspace's agents deleted, or returns agents.ErrNotFound.
+func (f *Versions) Delete(_ context.Context, workspace, agent uuid.UUID) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	h, ok := f.agents[agent]
+	if !ok || h.workspace != workspace {
+		return agents.ErrNotFound
+	}
+	h.deleted = true
+	return nil
 }
 
 // clone gives each caller its own context kinds, so no one can change a saved version.
