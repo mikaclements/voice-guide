@@ -35,6 +35,7 @@ Included:
 - Starting and ending sessions.
 - Speaking and interrupting.
 - Reading past sessions back, for the product's server.
+- Deleting a conversation, for the product's server on its user's behalf: it is shown to no one and used by nothing, and every row stays.
 - Continuing a conversation: the user picks up where they stopped, in a new session that carries the earlier ones.
 - Switching agents and being known.
 - Per-stage timing.
@@ -192,6 +193,8 @@ User context loads only the kinds of context an agent declares, in the order the
 ## 11. History
 
 A product's server reads back its users' past sessions, with its key and no ticket: one call lists a user's sessions, named by the product's own reference, newest first a page at a time, with each one's start, end, summary, its data and whether a summary is still coming, so a product that reads sessions rather than hearing deliveries knows when to look again; another reads one session with all its turns, as the user heard them. A session still running is listed with no end and no summary, another workspace's session is answered as one that doesn't exist, and a user with no sessions has an empty list. A session's transcript and summary also reach the product through its webhook when the session ends.
+
+A user deletes a conversation through the product, whose server names the user and the conversation. Every session of it is marked deleted in one write, a live one ended in it, and nothing shows or uses it from then: it leaves the list, reads and continues answer as if it never existed, a later start neither carries its turns nor loads its summaries, a summary not yet written is never written, and a session not yet posted to the product's webhook isn't posted. Its rows stay in the database, as a deleted agent's do.
 
 ## 12. Timing and load
 
