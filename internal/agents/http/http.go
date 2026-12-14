@@ -1,6 +1,6 @@
 // Package http is the agents module's part of the public HTTP API: publishing
-// an agent and reading its newest version, for whoever publishes the
-// workspace's agents, registered on the API's router.
+// an agent, reading its newest version and deleting it, for whoever publishes
+// the workspace's agents, registered on the API's router.
 package http
 
 import (
@@ -44,6 +44,7 @@ func Register(rt *api.Router, catalog *agents.Catalog, publisher *agents.Publish
 	s := &server{catalog: catalog, publisher: publisher, api: rt, log: rt.Log()}
 	rt.HandleProduct("GET /v1/agents/{id}", api.RequestTimeout, access.PublishAgents, s.readAgent)
 	rt.HandleProduct("PUT /v1/agents/{id}", publishTimeout, access.PublishAgents, s.publishAgent)
+	rt.HandleProduct("DELETE /v1/agents/{id}", api.RequestTimeout, access.PublishAgents, s.deleteAgent)
 }
 
 // versionJSON is an agent's version under the names and in the shapes of its
@@ -125,6 +126,28 @@ func (s *server) readAgent(w http.ResponseWriter, r *http.Request, c access.Call
 		return
 	}
 	s.api.Reply(w, r, http.StatusOK, "application/json", newVersionJSON(v))
+}
+
+// deleteAgent marks one of the caller's agents deleted. Another workspace's
+// agent is answered as one never published, as a read answers it, and one
+// deleted already as deleted again, so a retry after a lost answer is safe.
+func (s *server) deleteAgent(w http.ResponseWriter, r *http.Request, c access.Caller) {
+	id, ok := s.api.PathID(w, r, "id", "no such agent")
+	if !ok {
+		return
+	}
+	err := s.catalog.Delete(r.Context(), c.Workspace, id)
+	switch {
+	case errors.Is(err, agents.ErrNotFound):
+		s.api.Problem(w, r, http.StatusNotFound, "no such agent")
+		return
+	case err != nil:
+		// The caller learns only to retry; the reason is for the log.
+		s.log.ErrorContext(r.Context(), "delete an agent", "err", err)
+		s.api.Problem(w, r, http.StatusServiceUnavailable, "the agent couldn't be deleted; retry")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // publishedJSON is the version a publish answers with, and whether its voice was checked.

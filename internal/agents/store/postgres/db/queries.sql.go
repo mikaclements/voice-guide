@@ -12,6 +12,24 @@ import (
 	"uuid"
 )
 
+const activateAgent = `-- name: ActivateAgent :exec
+UPDATE agent.agents SET status = 'active', status_changed_at = clock_timestamp()
+WHERE id = $1 AND workspace_id = $2 AND status = 'deleted'
+`
+
+type ActivateAgentParams struct {
+	ID          uuid.UUID
+	WorkspaceID uuid.UUID
+}
+
+// Publishing an agent's file says the agent exists, so it makes a deleted agent active again. It
+// runs once the publish holds the agent's row, perhaps after waiting for a delete, so it reads the
+// clock then rather than taking the time the transaction began, which would come before that delete.
+func (q *Queries) ActivateAgent(ctx context.Context, arg ActivateAgentParams) error {
+	_, err := q.db.Exec(ctx, activateAgent, arg.ID, arg.WorkspaceID)
+	return err
+}
+
 const addAgent = `-- name: AddAgent :exec
 
 INSERT INTO agent.agents (id, workspace_id)
@@ -80,6 +98,29 @@ func (q *Queries) AddVersion(ctx context.Context, arg AddVersionParams) error {
 	return err
 }
 
+const deleteAgent = `-- name: DeleteAgent :execrows
+UPDATE agent.agents
+SET status = 'deleted',
+    status_changed_at = CASE WHEN status = 'deleted' THEN status_changed_at ELSE clock_timestamp() END
+WHERE id = $1 AND workspace_id = $2
+`
+
+type DeleteAgentParams struct {
+	ID          uuid.UUID
+	WorkspaceID uuid.UUID
+}
+
+// Matches the agent whatever its status, so it waits for a publish holding the row, even one
+// making a deleted agent active, and is then the later of the two. A repeat keeps when the status
+// last changed; the clock is read after the wait, as the publish's is.
+func (q *Queries) DeleteAgent(ctx context.Context, arg DeleteAgentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAgent, arg.ID, arg.WorkspaceID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const lockAgent = `-- name: LockAgent :one
 SELECT id FROM agent.agents
 WHERE id = $1 AND workspace_id = $2
@@ -128,9 +169,10 @@ SELECT newest.agent_id, newest.version, newest.name, newest.description, newest.
 FROM (
     SELECT DISTINCT ON (agent_id) agent_id, version, name, description, reads, session_context, persona, summary, summary_model, summary_schema, summary_documents, opens, model, voice, speed, created_at
     FROM agent.agent_versions
-    WHERE workspace_id = $1
+    WHERE agent_versions.workspace_id = $1
     ORDER BY agent_id, version DESC
 ) AS newest
+WHERE newest.agent_id IN (SELECT a.id FROM agent.agents AS a WHERE a.workspace_id = $1 AND a.status = 'active')
 ORDER BY newest.name, newest.agent_id
 `
 
@@ -153,6 +195,8 @@ type NewestVersionsRow struct {
 	CreatedAt        time.Time
 }
 
+// A deleted agent is offered to no one, so only active agents are read; its versions stay, read by
+// number.
 func (q *Queries) NewestVersions(ctx context.Context, workspaceID uuid.UUID) ([]NewestVersionsRow, error) {
 	rows, err := q.db.Query(ctx, newestVersions, workspaceID)
 	if err != nil {

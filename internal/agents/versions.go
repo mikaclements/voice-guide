@@ -28,16 +28,24 @@ var (
 	ErrAgentInAnotherWorkspace = errors.New("the agent ID belongs to another workspace")
 )
 
-// Versions keeps every version of the workspaces' agents.
+// Versions keeps every version of the workspaces' agents, and whether each
+// agent is active or deleted.
 type Versions interface {
-	// Newest returns the newest version of each of the workspace's agents, by name.
+	// Newest returns the newest version of each of the workspace's active
+	// agents, by name.
 	Newest(ctx context.Context, workspace uuid.UUID) ([]Version, error)
-	// Version returns one exact version, or ErrNotFound.
+	// Version returns one exact version, or ErrNotFound, whether its agent is
+	// active or deleted.
 	Version(ctx context.Context, workspace, agent uuid.UUID, number int) (Version, error)
 	// Save stores a as its next version unless the newest version has the same
 	// hash, and returns the number that holds a's content and whether it is new.
-	// Saves of one agent take turns, so no number is given twice.
+	// Either way a deleted agent is active again. Saves of one agent take
+	// turns, so no number is given twice, and a delete takes its turn with them.
 	Save(ctx context.Context, workspace uuid.UUID, a Agent, hash string) (number int, saved bool, err error)
+	// Delete marks one of the workspace's agents deleted, keeping its versions,
+	// or returns ErrNotFound when the workspace has no such agent. One deleted
+	// already is left as it is.
+	Delete(ctx context.Context, workspace, agent uuid.UUID) error
 }
 
 // Published reports what publishing did with one agent.

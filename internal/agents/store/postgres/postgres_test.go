@@ -10,6 +10,8 @@ import (
 	"testing"
 	"uuid"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/mikaclements/voice-guide/internal/agents"
 	"github.com/mikaclements/voice-guide/internal/agents/store/postgres"
 	"github.com/mikaclements/voice-guide/internal/pgtest"
@@ -30,13 +32,19 @@ func agentNamed(id uuid.UUID, name string) agents.Agent {
 // storeWithWorkspaces returns a store on a fresh database holding the two test workspaces.
 func storeWithWorkspaces(t *testing.T) *postgres.Versions {
 	t.Helper()
+	return postgres.New(poolWithWorkspaces(t))
+}
+
+// poolWithWorkspaces returns a fresh database holding the two test workspaces.
+func poolWithWorkspaces(t *testing.T) *pgxpool.Pool {
+	t.Helper()
 	pool := pgtest.New(t)
 	for _, id := range []uuid.UUID{workspace, elsewhere} {
 		if _, err := pool.Exec(context.Background(), "INSERT INTO workspaces (id, name) VALUES ($1, 'Harbour')", id); err != nil {
 			t.Fatalf("add workspace: %v", err)
 		}
 	}
-	return postgres.New(pool)
+	return pool
 }
 
 func save(t *testing.T, s *postgres.Versions, a agents.Agent, hash string) (int, bool) {

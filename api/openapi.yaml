@@ -66,7 +66,7 @@ paths:
       - name: id
         in: path
         required: true
-        description: The agent's ID, as its file names it. On a read, one that isn't a UUID, another workspace's agent and one never published all answer `404`; a publish names the agent by it.
+        description: The agent's ID, as its file names it. On a read or a delete, one that isn't a UUID, another workspace's agent and one never published all answer `404`, and a read answers a deleted agent so too; a publish names the agent by it.
         schema:
           type: string
           format: uuid
@@ -98,7 +98,7 @@ paths:
       tags: [Agents]
       summary: Publish an agent from its file
       description: |
-        The body is the agent's file, Markdown opening with its settings block, sent as `text/markdown` (RFC 7763; a charset is allowed). Send it as it is on disk: with `curl`, `--data-binary @file`, never `-d`, which strips the newlines. The file's `id` must be the path's. It is checked as the publish script checks it, then saved as the agent's next version if it differs from the newest, in the key's workspace only. `201` is a new version and `200` is the newest already, with nothing saved; both are success. `voice_checked` is `true` when the agent's voice was checked or it names none, and `false` when the text-to-speech service couldn't be asked whether it has the voice; the agent was published all the same.
+        The body is the agent's file, Markdown opening with its settings block, sent as `text/markdown` (RFC 7763; a charset is allowed). Send it as it is on disk: with `curl`, `--data-binary @file`, never `-d`, which strips the newlines. The file's `id` must be the path's. It is checked as the publish script checks it, then saved as the agent's next version if it differs from the newest, in the key's workspace only. `201` is a new version and `200` is the newest already, with nothing saved; both are success, and either makes a deleted agent active again. `voice_checked` is `true` when the agent's voice was checked or it names none, and `false` when the text-to-speech service couldn't be asked whether it has the voice; the agent was published all the same.
       security:
         - productKey: [publish_agents]
       requestBody:
@@ -159,6 +159,25 @@ paths:
                     type: /v1/problems/unknown-voice
                     title: Unknown voice
                     status: 422
+        "503":
+          $ref: "#/components/responses/Unavailable"
+    delete:
+      operationId: deleteAgent
+      tags: [Agents]
+      summary: Delete an agent
+      description: |
+        Marks one of the workspace's agents deleted, removing nothing. From then the agent list leaves it out, reading it answers `404`, and a session's start with it, a continue included, answers that there is no such agent; a session already live with it runs to its end, and the user's past sessions with it are listed and read as before. An agent deleted already answers `204` again, changing nothing, so a retry after a lost answer is safe. Publishing its file again makes it active.
+      security:
+        - productKey: [publish_agents]
+      responses:
+        "204":
+          description: The agent is deleted.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "503":
           $ref: "#/components/responses/Unavailable"
 

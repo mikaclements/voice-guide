@@ -73,9 +73,9 @@ func NewCatalog(store Versions) *Catalog {
 	return &Catalog{store: store, exact: make(map[versionKey]Version)}
 }
 
-// Available returns the newest version of each of the workspace's agents, by
-// name. It is read from the store on each call, so a publish shows without a
-// restart and every instance offers the same versions.
+// Available returns the newest version of each of the workspace's active
+// agents, by name. It is read from the store on each call, so a publish or a
+// delete shows without a restart and every instance offers the same versions.
 func (c *Catalog) Available(ctx context.Context, workspace uuid.UUID) ([]Version, error) {
 	list, err := c.store.Newest(ctx, workspace)
 	if err != nil {
@@ -88,9 +88,9 @@ func (c *Catalog) Available(ctx context.Context, workspace uuid.UUID) ([]Version
 }
 
 // Newest returns the newest version of one of the workspace's agents, or
-// ErrNotFound when the workspace has no such agent. It reads the workspace's
-// newest versions and picks the one: a workspace holds a few agents, and this
-// is read only by whoever publishes them.
+// ErrNotFound when the workspace has no such agent or deleted it. It reads the
+// workspace's newest versions and picks the one: a workspace holds a few
+// agents, and this is read only by whoever publishes them.
 func (c *Catalog) Newest(ctx context.Context, workspace, agent uuid.UUID) (Version, error) {
 	list, err := c.Available(ctx, workspace)
 	if err != nil {
@@ -104,8 +104,21 @@ func (c *Catalog) Newest(ctx context.Context, workspace, agent uuid.UUID) (Versi
 	return Version{}, ErrNotFound
 }
 
-// Version returns one exact version, or ErrNotFound. A saved version never
-// changes, so it is read from the store once and then served from memory.
+// Delete marks one of the workspace's agents deleted, or returns ErrNotFound
+// when the workspace has no such agent; one deleted already stays deleted.
+// Available and Newest leave it out from then until its file is published
+// again, and Version still reads its versions, so a session that started on
+// one runs to its end.
+func (c *Catalog) Delete(ctx context.Context, workspace, agent uuid.UUID) error {
+	if err := c.store.Delete(ctx, workspace, agent); err != nil {
+		return fmt.Errorf("delete agent %s: %w", agent, err)
+	}
+	return nil
+}
+
+// Version returns one exact version, or ErrNotFound, whether its agent is
+// active or deleted. A saved version never changes, so it is read from the
+// store once and then served from memory.
 func (c *Catalog) Version(ctx context.Context, workspace, agent uuid.UUID, number int) (Version, error) {
 	key := versionKey{workspace, agent, number}
 	c.mu.Lock()
