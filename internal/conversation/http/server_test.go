@@ -255,7 +255,8 @@ func TestEveryProductRouteNeedsAKeyThatMayRunSessions(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 	session := uuid.NewV7().String()
-	for _, route := range []string{"GET /v1/agents", "GET /v1/voices", "POST /v1/sessions", "GET /v1/users/aiko-42/sessions", "GET /v1/sessions/" + session, "POST /v1/sessions/" + session + "/end"} {
+	for _, route := range []string{"GET /v1/agents", "GET /v1/voices", "POST /v1/sessions", "GET /v1/users/aiko-42/sessions", "GET /v1/sessions/" + session, "POST /v1/sessions/" + session + "/end",
+		"DELETE /v1/users/aiko-42/conversations/" + session} {
 		t.Run(route, func(t *testing.T) {
 			method, path, _ := strings.Cut(route, " ")
 			rec := f.do(method, path, publisher.Reveal())
@@ -608,6 +609,14 @@ func (brokenSessions) Unsummarized(context.Context, uuid.UUID, uuid.UUID, uuid.U
 }
 
 func (brokenSessions) SummariesLeftOut(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID) ([]uuid.UUID, error) {
+	return nil, errors.New("connection refused by 10.0.0.7:5432")
+}
+
+func (brokenSessions) DeleteConversation(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) error {
+	return errors.New("connection refused by 10.0.0.7:5432")
+}
+
+func (brokenSessions) Deleted(context.Context, uuid.UUID, uuid.UUID, []uuid.UUID) ([]uuid.UUID, error) {
 	return nil, errors.New("connection refused by 10.0.0.7:5432")
 }
 

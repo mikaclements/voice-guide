@@ -81,6 +81,7 @@ var errTurnInFlight = errors.New("a turn of the session is still in flight")
 // keeps one summary per session and the session its first data, so a
 // run after a crash between the two saves completes the missing one. It fails,
 // to be run again, while a turn is in flight, and when the model doesn't answer.
+// A session whose conversation was deleted gets none, the model not asked.
 func (s *Service) Summarize(ctx context.Context, workspace, user uuid.UUID, args SummaryArgs) error {
 	session, found, err := s.sessions.ByID(ctx, workspace, user, args.Session)
 	switch {
@@ -88,6 +89,8 @@ func (s *Service) Summarize(ctx context.Context, workspace, user uuid.UUID, args
 		return fmt.Errorf("read the session: %w", err)
 	case !found || !session.Ended():
 		return nil // nothing to write: no such session, or one that never ended
+	case session.Deleted:
+		return s.settle(ctx, session, SummaryNone)
 	}
 	if inFlight, err := s.turns.InFlight(ctx, workspace, session.ID, s.settings.TurnDeadline); err != nil {
 		return fmt.Errorf("look for a turn in flight: %w", err)
@@ -125,6 +128,13 @@ func (s *Service) Summarize(ctx context.Context, workspace, user uuid.UUID, args
 	summary, data, err := s.writeSummary(ctx, version, documents, earlier, turns)
 	if err != nil {
 		return err
+	}
+	// The model takes seconds, time enough for the user to delete the conversation; a delete landing
+	// after this read still finds the summary never loaded.
+	if now, _, err := s.sessions.ByID(ctx, workspace, user, session.ID); err != nil {
+		return fmt.Errorf("read the session again: %w", err)
+	} else if now.Deleted {
+		return s.settle(ctx, session, SummaryNone)
 	}
 	if data != nil {
 		if err := s.sessions.SaveSummaryData(ctx, workspace, user, session.ID, data); err != nil {

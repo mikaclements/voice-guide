@@ -58,6 +58,9 @@ type Session struct {
 	// its agent's summary schema gives: a JSON object, nil until saved and for
 	// good when the agent has no schema.
 	SummaryData json.RawMessage
+	// Deleted says the user deleted the session's conversation: it is kept,
+	// and shown to and used by no one.
+	Deleted bool
 }
 
 // Ended says whether the session has ended.
@@ -150,27 +153,29 @@ type Sessions interface {
 	// other live session of its user with its agent in the workspace, those a
 	// start committed meanwhile included; a repeat ends nothing. It returns a
 	// *ContinuedAlreadyError naming the session that continues s.Continues,
-	// saving nothing, when there is one.
+	// saving nothing, when there is one, and ErrContinuesUnknown when the
+	// session s continues is deleted, a delete committed meanwhile included.
 	Start(ctx context.Context, s Session, requestID uuid.UUID, reference string) (Session, bool, error)
 	// Unsummarized returns the IDs of the user's sessions with agent in the
-	// workspace that are live or whose summary is still pending, in the order
-	// they started.
+	// workspace, not deleted, that are live or whose summary is still pending,
+	// in the order they started.
 	Unsummarized(ctx context.Context, workspace, user, agent uuid.UUID) ([]uuid.UUID, error)
 	// SummariesLeftOut returns the IDs of the user's sessions with agent in
 	// the workspace whose summaries a start leaves out: in each conversation,
 	// those that started before its newest session with a summary written,
-	// and every session of conversationID, in the order they started.
+	// every session of conversationID and every deleted session, in the order
+	// they started.
 	SummariesLeftOut(ctx context.Context, workspace, user, agent, conversationID uuid.UUID) ([]uuid.UUID, error)
 	// ByID returns the user's session with id in the workspace, if any.
 	ByID(ctx context.Context, workspace, user, id uuid.UUID) (Session, bool, error)
 	// InWorkspace returns the session with id in the workspace, whichever
 	// user's it is, if any: for a product's server, which names no user.
 	InWorkspace(ctx context.Context, workspace, id uuid.UUID) (Session, bool, error)
-	// ListForUser returns up to limit of the user's sessions in the workspace,
-	// newest first, those started before the session before, or from the
-	// newest for the nil UUID: session IDs are UUIDv7, so their order is the
-	// order the sessions started in. Each comes without its session context,
-	// which a list never shows and may be long.
+	// ListForUser returns up to limit of the user's sessions in the workspace
+	// that aren't deleted, newest first, those started before the session
+	// before, or from the newest for the nil UUID: session IDs are UUIDv7, so
+	// their order is the order the sessions started in. Each comes without its
+	// session context, which a list never shows and may be long.
 	ListForUser(ctx context.Context, workspace, user, before uuid.UUID, limit int) ([]Session, error)
 	// OfConversation returns the user's sessions of the conversation in the
 	// workspace that started no later than the session upTo, upTo included,
@@ -200,6 +205,17 @@ type Sessions interface {
 	// Reference returns the reference the workspace's product names the user
 	// by, if a start from its server added one.
 	Reference(ctx context.Context, workspace, user uuid.UUID) (string, bool, error)
+	// DeleteConversation marks every session of the user's conversation in the
+	// workspace deleted, the conversation named by its first session's ID,
+	// ending a live one with no summary to come, and queuing nothing. It waits
+	// for a start for the user and the conversation's agent, as starts wait for
+	// each other, so a session a start saves meanwhile is deleted too. Deleting
+	// again changes nothing. It returns ErrNoSuchConversation when there is no
+	// such conversation.
+	DeleteConversation(ctx context.Context, workspace, user, conversationID uuid.UUID) error
+	// Deleted returns those of ids that are the user's deleted sessions in the
+	// workspace.
+	Deleted(ctx context.Context, workspace, user uuid.UUID, ids []uuid.UUID) ([]uuid.UUID, error)
 	// EndIdle ends every live session, in every workspace, last active at
 	// least idle ago, queuing each one's jobs in the same write, as End does, and
 	// returns the IDs of those this call ended. A session is active when it
@@ -355,7 +371,7 @@ func (s *Service) StartSession(ctx context.Context, c access.Caller, r StartRequ
 		switch {
 		case err != nil:
 			return Session{}, false, fmt.Errorf("read the session to continue: %w", err)
-		case !found:
+		case !found, continued.Deleted:
 			return Session{}, false, ErrContinuesUnknown
 		case continued.Agent != agent:
 			return Session{}, false, ErrContinuesOtherAgent

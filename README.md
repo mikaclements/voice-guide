@@ -357,6 +357,17 @@ The reply lists the user's sessions, newest first, without their turns:
 - `summary_status` is `pending` from the end until the summary is written, some seconds, longer on a slow summary model; then `written`, or `none` when none will come: the agent asks for none, the user said nothing, or writing it failed. Read the session again while it is `pending`, waiting longer each time: when writing fails, it is tried again for about 15 minutes before the status turns `none`.
 - A live session has `ended_at`, `summary` and `summary_status` null, and holds the turns finished so far.
 
+### Delete a conversation
+
+When a user deletes a conversation, the server deletes it with its key, naming the user and the conversation, the `conversation` of any of its sessions:
+
+```sh
+curl -X DELETE "https://voice.example.com/v1/users/<your own ID for this user>/conversations/<the conversation's first session ID>" \
+  -H "Authorization: Bearer <product key>"
+```
+
+It answers `204` with no body. Every session of the conversation is marked deleted and nothing is removed, so tell users a deleted conversation is kept, out of sight. From then on the list leaves its sessions out, reading one is `404`, continuing it is `404` of type `/v1/problems/continues-unknown`, the agent's later sessions carry none of its turns and load none of its summaries, and no summary is written for it. A live session of it ends: its next turn or audio connection is refused as ended. No delivery of it is posted after the delete, though one being posted as it lands may still arrive. Deleting it again is `204` too, so a retry is safe. A conversation that doesn't exist, another user's, or one named by a later session's ID is `404`; a user ID a start would refuse is `400`; `503` means the database couldn't be reached, so send it again.
+
 ### Publish an agent
 
 A key holding `publish_agents` publishes one of the workspace's agents from its file. The file's `id` must be the one in the path:

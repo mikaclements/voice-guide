@@ -72,6 +72,16 @@ func (st *Sessions) Start(ctx context.Context, s conversation.Session, requestID
 	if err := q.LockStarts(ctx, db.LockStartsParams{WorkspaceID: s.Workspace, UserID: s.User, AgentID: s.Agent}); err != nil {
 		return conversation.Session{}, false, fmt.Errorf("wait for other starts: %w", err)
 	}
+	// The core read the session to continue before the lock, so a delete may have committed since.
+	if s.Continues != uuid.Nil() {
+		deleted, err := q.DeletedSessions(ctx, db.DeletedSessionsParams{WorkspaceID: s.Workspace, UserID: s.User, Ids: []uuid.UUID{s.Continues}})
+		if err != nil {
+			return conversation.Session{}, false, fmt.Errorf("check the conversation to continue: %w", err)
+		}
+		if len(deleted) > 0 {
+			return conversation.Session{}, false, conversation.ErrContinuesUnknown
+		}
+	}
 	added, err := q.AddSession(ctx, db.AddSessionParams{
 		ID: s.ID, WorkspaceID: s.Workspace, UserID: s.User,
 		AgentID: s.Agent, AgentVersion: int32(s.AgentVersion), RequestID: requestID,
@@ -156,6 +166,46 @@ func (st *Sessions) SummariesLeftOut(ctx context.Context, workspace, user, agent
 		return nil, fmt.Errorf("find the summaries to leave out: %w", err)
 	}
 	return ids, nil
+}
+
+// Deleted returns those of ids that are the user's deleted sessions in the workspace.
+func (st *Sessions) Deleted(ctx context.Context, workspace, user uuid.UUID, ids []uuid.UUID) ([]uuid.UUID, error) {
+	deleted, err := db.New(st.pool).DeletedSessions(ctx, db.DeletedSessionsParams{WorkspaceID: workspace, UserID: user, Ids: ids})
+	if err != nil {
+		return nil, fmt.Errorf("find the deleted sessions: %w", err)
+	}
+	return deleted, nil
+}
+
+// DeleteConversation marks every session of the user's conversation deleted, ending a live one,
+// once it holds the start lock for the user and the conversation's agent: a start saving a session
+// in the conversation meanwhile has committed by then, and the session is deleted too, or waits and
+// finds the conversation deleted.
+func (st *Sessions) DeleteConversation(ctx context.Context, workspace, user, conversationID uuid.UUID) error {
+	tx, err := st.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin deleting a conversation: %w", err)
+	}
+	// After a commit this does nothing; before one, the error already being returned matters more.
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := db.New(tx)
+	agent, err := q.ConversationAgent(ctx, db.ConversationAgentParams{WorkspaceID: workspace, UserID: user, ConversationID: conversationID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return conversation.ErrNoSuchConversation
+	}
+	if err != nil {
+		return fmt.Errorf("find the conversation: %w", err)
+	}
+	if err := q.LockStarts(ctx, db.LockStartsParams{WorkspaceID: workspace, UserID: user, AgentID: agent}); err != nil {
+		return fmt.Errorf("wait for starts: %w", err)
+	}
+	if err := q.DeleteConversation(ctx, db.DeleteConversationParams{WorkspaceID: workspace, UserID: user, ConversationID: conversationID}); err != nil {
+		return fmt.Errorf("mark the conversation deleted: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit the delete: %w", err)
+	}
+	return nil
 }
 
 // UserByReference returns the user a product names by reference in the
@@ -355,6 +405,7 @@ func sessionFrom(r db.SessionForRequestRow) (conversation.Session, error) {
 		ContextItems: r.ContextItemIds, SessionContext: blocks, CarriedSessions: r.CarriedSessionIds, Voice: r.Voice, Speed: r.Speed, StartedAt: r.StartedAt, EndedAt: timeOrZero(r.EndedAt),
 		SummaryStatus: conversation.SummaryStatus(r.SummaryStatus.String), SummaryData: r.SummaryData,
 		ConversationID: r.ConversationID, Continues: idOrNil(r.ContinuesSessionID), ContinuedBy: idOrNil(r.ContinuedBy),
+		Deleted: r.Status == "deleted",
 	}, nil
 }
 
