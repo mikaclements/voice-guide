@@ -32,6 +32,7 @@ const startProps: Parameters<typeof panel.StartForm>[0] = {
   listing: false,
   session: "none",
   starting: false,
+  previewing: false,
   voices: ["en_us", "ja_jp"],
   voice: "ja_jp",
   speed: "1.25",
@@ -44,6 +45,7 @@ const startProps: Parameters<typeof panel.StartForm>[0] = {
     voice: none,
     speed: none,
     document: none,
+    preview: none,
     start: none,
   },
 };
@@ -59,7 +61,7 @@ test("the start form draws the agent to pick at its top with what it does, the s
   assert.match(html, /"a1" selected="">Mock interviewer<\/option><option value="a2">Coach</);
   assert.match(
     html,
-    /<\/select><\/div><p class="hint agent-note">Asks about lamps\.<\/p><div class="field"><label class="label" for="start-conversation">Conversation<\/label><select id="start-conversation"><option value="" selected="">New conversation<\/option><\/select><\/div><details class="settings">/,
+    /<\/select><button type="button" class="quiet" title="[^"]*">Preview voice<\/button><\/div><p class="hint agent-note">Asks about lamps\.<\/p><div class="field"><label class="label" for="start-conversation">Conversation<\/label><select id="start-conversation"><option value="" selected="">New conversation<\/option><\/select><\/div><details class="settings">/,
   );
   assert.doesNotMatch(form({ agentId: "a2" }), /agent-note/, "an agent with no description");
   assert.match(
@@ -220,6 +222,13 @@ test("each past session is a block of its own, its summary beneath with its para
     html,
     /<div class="summary">Where we got to\.\n\nThe story:\n- the bug\n- the fix<\/div>/,
   );
+});
+
+test("Preview voice sits beside the agent, held back while playing, with no agent, or at a bad speed", () => {
+  assert.match(form(), /<button type="button" class="quiet" title="[^"]*">Preview voice<\/button>/);
+  assert.match(form({ previewing: true }), /disabled="" title="[^"]*">Playing…<\/button>/);
+  assert.match(form({ agentId: "" }), /disabled="" title="[^"]*">Preview voice<\/button>/);
+  assert.match(form({ speed: "9" }), /disabled="" title="[^"]*">Preview voice<\/button>/);
 });
 
 test("the conversation comes first, then the start form above the past sessions, the layout marked with whether there is a session", () => {

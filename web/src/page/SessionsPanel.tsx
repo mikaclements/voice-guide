@@ -8,6 +8,7 @@ import {
   listSessions,
   listVoices,
   type PastSession,
+  previewVoice,
   type StartOptions,
   startOptions,
 } from "./product.ts";
@@ -146,6 +147,8 @@ type StartFormProps = {
   session: "none" | "live" | "over";
   // Whether a start is on its way.
   starting: boolean;
+  // Whether a preview of the agent's voice is being fetched or played.
+  previewing: boolean;
   voices: string[];
   voice: string;
   speed: string;
@@ -159,6 +162,8 @@ type StartFormProps = {
     voice(voice: string): void;
     speed(speed: string): void;
     document(name: string, content: string): void;
+    // Plays the agent saying its name in the voice and speed a start would use.
+    preview(): void;
     start(): void;
   };
 };
@@ -177,6 +182,7 @@ export function StartForm(props: StartFormProps) {
     listing,
     session,
     starting,
+    previewing,
     voices,
     voice,
     speed,
@@ -233,6 +239,15 @@ export function StartForm(props: StartFormProps) {
             </option>
           ))}
         </select>
+        <button
+          type="button"
+          className="quiet"
+          onClick={on.preview}
+          disabled={!agentId || previewing || badSpeed}
+          title="Plays the agent saying its name in the voice and speed set below"
+        >
+          {previewing ? "Playing…" : "Preview voice"}
+        </button>
       </div>
       {agent?.description && <p className="hint agent-note">{agent.description}</p>}
       <div className="field">
@@ -503,6 +518,8 @@ export function SessionsPanel(props: {
   const [documents, setDocuments] = useState<Document[]>([]);
   const [voicesError, setVoicesError] = useState("");
   const [documentsError, setDocumentsError] = useState("");
+  const [previewing, setPreviewing] = useState(false);
+  const [previewError, setPreviewError] = useState("");
   const [sessions, setSessions] = useState<PastSession[]>([]);
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState("");
@@ -568,6 +585,23 @@ export function SessionsPanel(props: {
   }, [continuePressed, documentsFor, agentId]);
   const { kept, count } = unhidden(sessions, hidden);
   const { offered, continues, continuing } = pressFor(kept, agentId, conversation);
+  const preview = () => {
+    const { voice: v, speed: n } = startOptions(voice, speed, []);
+    setPreviewing(true);
+    setPreviewError("");
+    previewVoice(agentId, { voice: v, speed: n })
+      .then((said) => {
+        const url = URL.createObjectURL(said);
+        const audio = new Audio(url);
+        return new Promise<void>((done, failed) => {
+          audio.onended = () => done();
+          audio.onerror = () => failed(new Error("the preview couldn't be played"));
+          audio.play().catch(failed);
+        }).finally(() => URL.revokeObjectURL(url));
+      })
+      .catch((e: unknown) => setPreviewError(message(e)))
+      .finally(() => setPreviewing(false));
+  };
   const hide = (ids: string[]) => {
     setHidden(ids);
     saveHidden(ids);
@@ -586,6 +620,7 @@ export function SessionsPanel(props: {
             listing,
             session,
             starting,
+            previewing,
             voices,
             voice,
             speed,
@@ -593,12 +628,13 @@ export function SessionsPanel(props: {
             busy,
           }}
           conversations={offered}
-          errors={[voicesError, documentsError, error]}
+          errors={[voicesError, documentsError, previewError, error]}
           on={{
             agent: onAgent,
             conversation: setConversation,
             voice: setVoice,
             speed: setSpeed,
+            preview,
             document: (name, content) =>
               setDocuments((docs) => docs.map((d) => (d.name === name ? { ...d, content } : d))),
             start: () =>
