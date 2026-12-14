@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Checks that the mock interviewer remembers last time: starts a session with the placeholder user's
-# resume, takes two typed turns, ends it, waits for the background job to save its summary, prints
-# it and how long it took, then starts a new session and prints the interviewer's opening.
+# Checks that a session's summary is saved after it ends: starts a session with the placeholder
+# user's resume, takes two typed turns, ends it, waits for the background job to save its summary,
+# and prints it and how long it took.
 # Runs on its own database, model service and voice (ports 18093 and 18082 unless MODEL_PORT or
 # VOICE_ADDR is given), so a running scripts/run.sh is left alone. Calls the real model on your
 # Claude login and draws from its usage limits, unless MODEL_PROVIDER=fake. Run `npm ci` once first.
@@ -50,9 +50,4 @@ echo "== summary, saved $(($(date +%s) - ended)) s after the end"
 echo "$summary"
 echo "SELECT coalesce(summary_status, 'null') || ' ' || coalesce(summary_data::text, 'no data') FROM sessions WHERE id = :'s';" | psql -d "$db" -At -v s="$first"
 
-second=$(.claude/skills/drive-session/start-session.sh 2>/dev/null | id)
-echo "== second session $second"
-echo "you: Hi, I'm ready. Please start the interview."
-printf 'agent: '
-.claude/skills/drive-session/turn.sh "$second" "Hi, I'm ready. Please start the interview." 2>/dev/null | head -n 1
 recorded_models "$since"

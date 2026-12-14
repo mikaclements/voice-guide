@@ -53,7 +53,7 @@ http://127.0.0.1:5173 is voice-guide's web page. It plays the part of a product:
    - your words show as they're heard;
    - once you finish speaking, the reply streams in and is spoken as it arrives;
    - under each reply are its timings: from when you finished speaking to its first sound, or, for the greeting and a typed turn, to its first text and first sound.
-3. Mute stops the microphone. Typing works throughout, and sending while the agent speaks cuts it off, as speaking over it does. End finishes the session, and the next one opens with what you covered.
+3. Mute stops the microphone. Typing works throughout, and sending while the agent speaks cuts it off, as speaking over it does. End finishes the session. A new conversation starts fresh; to pick up where you stopped, continue the conversation, as the next section says.
 
 ### Start with your own settings, and read past sessions
 
@@ -71,7 +71,7 @@ The conversation has a box of its own beside the form: at its top the agent, whe
 
 - **The interviewer:** `agents/mock-interviewer.md`, a Markdown file: a settings block between `---` lines, then the persona in plain prose. [Tune it](#tune) lists the settings. Edit it and restart `scripts/up.sh` or `scripts/run.sh`, which publishes the change as a new version.
 - **Your resume:** `seed/local/resume.md`, in Markdown or plain text.
-- **You, as a user:** `seed/local/reference.txt`, any ID you choose. A new ID is a new user with no past sessions, so the interviewer has no "last time" to open with.
+- **You, as a user:** `seed/local/reference.txt`, any ID you choose. A new ID is a new user, with no past conversations to continue.
 
 `seed/local/` is git-ignored, so your resume never gets committed. A file you leave out falls back to the invented sample in `seed/placeholder-user/`. Restart `scripts/up.sh` or `scripts/run.sh` after changing them.
 
@@ -428,7 +428,6 @@ The test embedding exercises the contract between a product and voice-guide, end
 5. **The agent opens the conversation.** The microphone stays muted until the greeting starts, so a "hello" into the silence can't cut it off. From then on, the user can interrupt.
 6. **The conversation is spoken.** You speak, pause, and the interviewer answers out loud; the transcript follows the newest line.
 7. **The product hears the end.** When the session ends, voice-guide posts the transcript and the summary to the test embedding's webhook, signed, and the page shows the interview feedback.
-8. **The agent remembers.** Start another interview: the interviewer opens with what you covered last time.
 
 It doesn't test accounts, since every visitor is the same user; a real product names its logged-in user. Nor does it test a hosted deployment.
 
