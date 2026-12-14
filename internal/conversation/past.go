@@ -25,11 +25,14 @@ const PastMaxLimit = 100
 var ErrPastLimit = errors.New("bad limit")
 
 // PastSession is a session as its product reads it later: the user by the
-// product's own reference, and the summary, nil while the session is live or
-// when none was written.
+// product's own reference, the agent's name in the version the session ran
+// on, and the summary, nil while the session is live or when none was written.
 type PastSession struct {
 	Session   Session
 	Reference string
+	// AgentName is read from the session's own version, so a session whose
+	// agent has since been deleted or renamed still says who it was with.
+	AgentName string
 	Summary   *string
 }
 
@@ -106,10 +109,15 @@ func (s *Service) PastSession(ctx context.Context, c access.Caller, id uuid.UUID
 	return past, turns, nil
 }
 
-// past adds an ended session's summary, and settles a summary status never
-// recorded; a live one is still being talked through, and has neither.
+// past adds the agent's name and an ended session's summary, and settles a
+// summary status never recorded; a live one is still being talked through, and
+// has neither summary nor status.
 func (s *Service) past(ctx context.Context, session Session, reference string) (PastSession, error) {
-	past := PastSession{Session: session, Reference: reference}
+	version, err := s.catalog.Version(ctx, session.Workspace, session.Agent, session.AgentVersion)
+	if err != nil {
+		return PastSession{}, fmt.Errorf("read the session's agent version: %w", err)
+	}
+	past := PastSession{Session: session, Reference: reference, AgentName: version.Name}
 	if !session.Ended() {
 		return past, nil
 	}

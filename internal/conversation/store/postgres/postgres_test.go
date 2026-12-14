@@ -11,6 +11,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mikaclements/voice-guide/internal/access"
+	"github.com/mikaclements/voice-guide/internal/agents"
+	agentsfake "github.com/mikaclements/voice-guide/internal/agents/store/fake"
 	"github.com/mikaclements/voice-guide/internal/conversation"
 	"github.com/mikaclements/voice-guide/internal/conversation/store/postgres"
 	"github.com/mikaclements/voice-guide/internal/pgtest"
@@ -454,11 +456,16 @@ func TestAnotherWorkspacesProductCannotReadASessionOrListItsUser(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	// The session is live, so no summary is read and the service needs no user context.
-	svc := conversation.NewService(nil, s, postgres.NewTurns(pool), nil, nil, conversation.Settings{})
+	// The session is live, so no summary is read and the service needs no user context. A past
+	// session carries its agent's name, read from the catalog, which holds the version the rows do.
+	versions := agentsfake.New()
+	if _, _, err := versions.Save(ctx, workspace, agents.Agent{ID: keeperID, Name: "Harbour hand", Persona: "You answer every call from the sea."}, "hash"); err != nil {
+		t.Fatal(err)
+	}
+	svc := conversation.NewService(agents.NewCatalog(versions), s, postgres.NewTurns(pool), nil, nil, conversation.Settings{})
 
-	if past, _, err := svc.PastSession(ctx, access.Caller{Workspace: workspace, Product: true}, got.ID); err != nil || past.Reference != "aiko-42" {
-		t.Errorf("PastSession in its own workspace = %+v, %v; want the session with the product's reference", past, err)
+	if past, _, err := svc.PastSession(ctx, access.Caller{Workspace: workspace, Product: true}, got.ID); err != nil || past.Reference != "aiko-42" || past.AgentName != "Harbour hand" {
+		t.Errorf("PastSession in its own workspace = %+v, %v; want the session with the product's reference and its agent's name", past, err)
 	}
 	if _, _, err := svc.PastSession(ctx, access.Caller{Workspace: elsewhere, Product: true}, got.ID); !errors.Is(err, conversation.ErrNoSuchSession) {
 		t.Errorf("PastSession in another workspace = %v, want ErrNoSuchSession", err)

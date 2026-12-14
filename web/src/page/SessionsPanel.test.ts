@@ -134,6 +134,7 @@ const past = (rest: Partial<PastSession>): PastSession => ({
   id: "s1",
   agent_id: "a1",
   agent_version: 1,
+  agent_name: "Mock interviewer",
   started_at: "2026-11-21T10:00:00.123Z",
   ended_at: "2026-11-21T10:05:00Z",
   summary: "Covered the resume.",
@@ -152,7 +153,7 @@ const list = (
   renderToStaticMarkup(
     createElement(panel.PastSessions, {
       sessions,
-      agentName: (id: string) => (id === "a1" ? "Mock interviewer" : id),
+      agentName: (s: PastSession) => (s.agent_id === "a1" ? "Mock interviewer" : s.agent_id),
       loading: false,
       error: "",
       refresh: none,
@@ -163,6 +164,15 @@ const list = (
       ...rest,
     }),
   );
+
+test("a past session names its agent as listed now, and by the name it ran under once its agent is no longer listed", () => {
+  const agents = [{ id: "a1", name: "Mock interviewer", description: "", session_context: [] }];
+  assert.equal(panel.agentNameOf(agents, past({ agent_name: "Interviewer" })), "Mock interviewer");
+  assert.equal(
+    panel.agentNameOf(agents, past({ agent_id: "a9", agent_name: "Retired coach" })),
+    "Retired coach",
+  );
+});
 
 test("past sessions list the agent, when each started on the page's clock, to the second in UTC on hover, how long it ran, and the summary, which a press opens whole", () => {
   const html = list([past({})]);

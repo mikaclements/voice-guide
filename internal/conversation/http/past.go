@@ -21,6 +21,9 @@ type pastSessionJSON struct {
 	User         string    `json:"user"`
 	AgentID      uuid.UUID `json:"agent_id"`
 	AgentVersion int       `json:"agent_version"`
+	// AgentName is the name in the version the session ran on, which a session whose agent was
+	// deleted still has.
+	AgentName string `json:"agent_name"`
 	// The conversation is its first session's ID; the session this one continues and the one that
 	// continued it are each null when there is none.
 	Conversation uuid.UUID  `json:"conversation"`
@@ -36,7 +39,7 @@ type pastSessionJSON struct {
 
 func pastReply(p conversation.PastSession) pastSessionJSON {
 	out := pastSessionJSON{
-		ID: p.Session.ID, User: p.Reference, AgentID: p.Session.Agent, AgentVersion: p.Session.AgentVersion, Conversation: p.Session.ConversationID,
+		ID: p.Session.ID, User: p.Reference, AgentID: p.Session.Agent, AgentVersion: p.Session.AgentVersion, AgentName: p.AgentName, Conversation: p.Session.ConversationID,
 		StartedAt: p.Session.StartedAt.UTC(), Summary: p.Summary, SummaryData: p.Session.SummaryData,
 	}
 	if p.Session.Continues != uuid.Nil() {

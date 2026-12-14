@@ -10,7 +10,7 @@ import (
 
 // An agent deleted while a user's session with it is live: the product's list and starts leave it
 // out, while the live session takes its next turn and the user's sessions with it are listed and
-// read as before.
+// read as before, named by the version they ran on.
 func TestADeletedAgentIsOfferedToNoOneAndItsSessionsAreStillListedAndRead(t *testing.T) {
 	f := newProductFixture(t)
 	_, started := f.start(t, "aiko-42", uuid.NewV7())
@@ -35,11 +35,12 @@ func TestADeletedAgentIsOfferedToNoOneAndItsSessionsAreStillListedAndRead(t *tes
 	if rec := f.turn(started.ID, started.Ticket); rec.Code != nethttp.StatusOK {
 		t.Errorf("the live session's next turn = %d %s; want 200", rec.Code, rec.Body)
 	}
-	if got := idsOf(f.list(t, "aiko-42", "")); !sameIDs(got, []string{started.ID}) {
-		t.Errorf("the user's sessions = %v; want the session with the deleted agent", got)
+	listed := f.list(t, "aiko-42", "")
+	if got := idsOf(listed); !sameIDs(got, []string{started.ID}) || listed.Sessions[0].AgentName != "Lighthouse keeper" {
+		t.Errorf("the user's sessions = %+v; want the session with the deleted agent, named by its version", listed.Sessions)
 	}
 	rec = f.send("GET", "/v1/sessions/"+started.ID, f.product, "")
-	if got := decode[pastSession](t, rec); rec.Code != nethttp.StatusOK || got.AgentID != keeperID.String() || len(got.Turns) != 1 {
-		t.Errorf("reading the session = %d %+v; want it with its agent and its turn", rec.Code, got)
+	if got := decode[pastSession](t, rec); rec.Code != nethttp.StatusOK || got.AgentID != keeperID.String() || got.AgentName != "Lighthouse keeper" || len(got.Turns) != 1 {
+		t.Errorf("reading the session = %d %+v; want it with its agent by ID and name, and its turn", rec.Code, got)
 	}
 }

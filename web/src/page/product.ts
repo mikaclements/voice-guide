@@ -23,6 +23,8 @@ export type PastSession = {
   id: string;
   agent_id: string;
   agent_version: number;
+  // The name in the version the session ran on, which a session whose agent was deleted still has.
+  agent_name: string;
   started_at: string;
   ended_at: string | null;
   summary: string | null;

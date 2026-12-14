@@ -20,6 +20,7 @@ type pastSession struct {
 	User         string     `json:"user"`
 	AgentID      string     `json:"agent_id"`
 	AgentVersion int        `json:"agent_version"`
+	AgentName    string     `json:"agent_name"`
 	StartedAt    time.Time  `json:"started_at"`
 	EndedAt      *time.Time `json:"ended_at"`
 	Summary      *string    `json:"summary"`
@@ -89,8 +90,8 @@ func TestAUsersSessionsAreListedNewestFirstOnePageAtATime(t *testing.T) {
 	if got := idsOf(last); !sameIDs(got, newest[4:]) {
 		t.Errorf("last page = %v, want %v", got, newest[4:])
 	}
-	if s := first.Sessions[0]; s.User != "aiko-42" || s.AgentID != keeperID.String() || s.AgentVersion != 1 || s.StartedAt.IsZero() {
-		t.Errorf("session = %+v, want the user by the product's reference, with its agent and start", s)
+	if s := first.Sessions[0]; s.User != "aiko-42" || s.AgentID != keeperID.String() || s.AgentVersion != 1 || s.AgentName != "Lighthouse keeper" || s.StartedAt.IsZero() {
+		t.Errorf("session = %+v, want the user by the product's reference, with its agent by ID, version and name, and its start", s)
 	}
 }
 
