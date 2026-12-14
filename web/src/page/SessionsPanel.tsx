@@ -67,6 +67,11 @@ export function unhidden(sessions: PastSession[], hidden: string[]) {
   return { kept, count: gone.size };
 }
 
+// Who a past session was with: the agent's name as listed now, or, for an agent no longer listed,
+// such as a deleted one, the name in the version the session ran on.
+export const agentNameOf = (agents: Agent[], session: PastSession) =>
+  agents.find((a) => a.id === session.agent_id)?.name ?? session.agent_name;
+
 // The conversations a start with the agent can continue: only its own, since voice refuses
 // another agent's.
 export const pickable = (sessions: PastSession[], agentId: string) =>
@@ -350,7 +355,7 @@ export function StartForm(props: StartFormProps) {
 
 type PastSessionsProps = {
   sessions: PastSession[];
-  agentName(id: string): string;
+  agentName(session: PastSession): string;
   loading: boolean;
   // What listing the sessions failed with.
   error: string;
@@ -401,7 +406,7 @@ export function PastSessions(props: PastSessionsProps) {
       {sessions.length > 0 && (
         <ul className="past-list">
           {conversations(sessions).map((c) => (
-            <Past key={c[0].conversation} conversation={c} agent={agentName(c[0].agent_id)}>
+            <Past key={c[0].conversation} conversation={c} agent={agentName(c[0])}>
               <PastActions
                 conversation={c}
                 continuable={continuable(c[0].agent_id)}
@@ -649,7 +654,7 @@ export function SessionsPanel(props: {
           sessions={kept}
           error={listError}
           hiddenCount={count}
-          agentName={(id) => agents.find((a) => a.id === id)?.name ?? id}
+          agentName={(s) => agentNameOf(agents, s)}
           continuable={(id) => agents.some((a) => a.id === id)}
           on={{
             continue: (newest) => {

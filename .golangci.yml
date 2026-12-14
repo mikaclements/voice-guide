@@ -112,12 +112,27 @@ linters:
           list-mode: strict
           files:
             - "**/internal/conversation/store/postgres/**"
+            - "!**/internal/conversation/store/postgres/*_test.go"
           allow:
             - $gostd
             - github.com/mikaclements/voice-guide/internal/conversation$
             - github.com/mikaclements/voice-guide/internal/access$
             - github.com/mikaclements/voice-guide/internal/conversation/store/postgres
             - github.com/mikaclements/voice-guide/internal/pgtest$
+            - github.com/jackc/pgx/v5
+        # The store's tests that run the service over it also hand it a catalog, the agents' fake.
+        conversation-store-postgres-tests:
+          list-mode: strict
+          files:
+            - "**/internal/conversation/store/postgres/*_test.go"
+          allow:
+            - $gostd
+            - github.com/mikaclements/voice-guide/internal/conversation$
+            - github.com/mikaclements/voice-guide/internal/access$
+            - github.com/mikaclements/voice-guide/internal/conversation/store/postgres
+            - github.com/mikaclements/voice-guide/internal/pgtest$
+            - github.com/mikaclements/voice-guide/internal/agents$
+            - github.com/mikaclements/voice-guide/internal/agents/store/fake$
             - github.com/jackc/pgx/v5
         # Speech is a client of conversation: its core may call conversation's service, never its stores.
         speech:

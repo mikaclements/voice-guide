@@ -1142,8 +1142,11 @@ components:
       allOf:
         - $ref: "#/components/schemas/PastSession"
         - type: object
-          required: [conversation, continues, continued_by]
+          required: [agent_name, conversation, continues, continued_by]
           properties:
+            agent_name:
+              type: string
+              description: The agent's name in the version the session ran on, which a session whose agent was deleted still has.
             conversation:
               type: string
               format: uuid
