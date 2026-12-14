@@ -143,18 +143,23 @@
 
       .past-sessions { display: flex; flex-direction: column; gap: 0.5rem; padding: 1rem 1.25rem 0.75rem; }
       .card-head { display: flex; align-items: center; justify-content: space-between; }
+      .card-actions { display: flex; gap: 0.25rem; }
       /* The list scrolls in a box of its own, so a long history never stretches the page: up to
          60% of the screen on a phone (a round guess, leaving the start form in reach), and the rest of
          its column on a wide screen. */
       .past-list { list-style: none; margin: 0 -0.75rem; padding: 0; max-height: min(60svh, 32rem); overflow-y: auto; }
-      .past { border-radius: var(--radius); transition: background var(--ease); }
+      /* Each conversation: its head with Continue and Hide beside it, the summary across beneath. */
+      .past { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-radius: var(--radius); transition: background var(--ease); }
+      .past-actions { grid-area: 1 / 2; display: flex; gap: 0.1rem; padding-right: 0.4rem; }
+      /* Smaller than a form's controls, and still above WCAG's 24px least target size. */
+      .past-actions .quiet { font-size: 0.8rem; padding: 0.3rem 0.6rem; min-height: 0; }
       .past-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.1rem 0.5rem; width: 100%; box-sizing: border-box; padding: 0.6rem 0.75rem 0.2rem; text-align: left; font-weight: inherit; background: none; border: 0; border-radius: var(--radius); min-height: 0; }
       .past-head .who { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .past-head .badge { grid-area: 1 / 2; }
       .past-head .when { grid-column: 1 / -1; color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
       /* The space under the summary is a margin, outside the box the two-line cut clips, so the third
          line never shows through it. */
-      .past .summary { padding: 0 0.75rem; margin-bottom: 0.65rem; color: var(--muted); font-size: 0.875rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .past .summary { grid-column: 1 / -1; padding: 0 0.75rem; margin-bottom: 0.65rem; color: var(--muted); font-size: 0.875rem; white-space: pre-wrap; overflow-wrap: anywhere; }
       .past:not(.open) .summary { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
       /* The conversation: its head with the session's state and controls, the transcript scrolling
