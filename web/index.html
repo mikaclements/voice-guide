@@ -57,6 +57,10 @@
       @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
       @keyframes pulse { 50% { opacity: 0.35; } }
       body { margin: 0; }
+      /* The page fills the screen and never scrolls: below the header, the tab's panel; the Test tab
+         fits it, so only its boxes scroll, and the Agents tab, a long form, scrolls in the panel. */
+      main { display: flex; flex-direction: column; height: 100dvh; }
+      main > div { flex: 1; min-height: 0; overflow-y: auto; }
       :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
       button {
@@ -119,15 +123,19 @@
       .fields .model { display: flex; gap: 0.5rem; }
 
       /* The Test tab: the start form and the past sessions beside the conversation; on a phone, the
-         conversation shows only once there is a session, and they follow it. */
-      .test-layout { display: flex; flex-direction: column; gap: 1rem; padding: 0.75rem; }
+         conversation shows only once there is a session, and they go below it. The tab fills the panel,
+         and the boxes in it share its height: the past sessions take what the start form leaves, at
+         least 9rem (the head and about two sessions), and the start form, with its settings open on a
+         short screen, scrolls inside. */
+      .test-layout { height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 1rem; padding: 0.75rem; }
       .test-layout h2 { font-size: 0.95rem; font-weight: 650; margin: 0; }
       .test-layout p { margin: 0; }
-      .setup { display: flex; flex-direction: column; gap: 1rem; }
+      .setup { display: flex; flex-direction: column; gap: 1rem; min-height: 0; }
       .field { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; }
       .field > .label { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
       .label .hint { font-weight: 400; font-size: inherit; }
-      .start { display: flex; flex-direction: column; gap: 1rem; padding: 1.25rem; }
+      .start { flex: 0 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1rem; padding: 1.25rem; }
+      .start > * { flex-shrink: 0; }
       .start .agent-note { margin-top: -0.6rem; }
       .start > [type="submit"] { min-height: 2.75rem; }
       .settings { border: 1px solid var(--line); border-radius: var(--radius); }
@@ -141,13 +149,10 @@
       .settings-body { display: flex; flex-direction: column; gap: 0.9rem; padding: 0.4rem 0.9rem 0.9rem; }
       .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
 
-      .past-sessions { display: flex; flex-direction: column; gap: 0.5rem; padding: 1rem 1.25rem 0.75rem; }
+      .past-sessions { flex: 1 1 0; min-height: 9rem; display: flex; flex-direction: column; gap: 0.5rem; padding: 1rem 1.25rem 0.75rem; }
       .card-head { display: flex; align-items: center; justify-content: space-between; }
       .card-actions { display: flex; gap: 0.25rem; }
-      /* The list scrolls in a box of its own, so a long history never stretches the page: up to
-         60% of the screen on a phone (a round guess, leaving the start form in reach), and the rest of
-         its column on a wide screen. */
-      .past-list { list-style: none; margin: 0 -0.75rem; padding: 0; max-height: min(60svh, 32rem); overflow-y: auto; }
+      .past-list { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0 -0.75rem; padding: 0; }
       /* Each conversation: its head with Continue and Hide beside it, the summary across beneath. */
       .past { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-radius: var(--radius); transition: background var(--ease); }
       .past-actions { grid-area: 1 / 2; display: flex; gap: 0.1rem; padding-right: 0.4rem; }
@@ -213,21 +218,17 @@
          at 60rem leaves the conversation about 34rem, a line of about 70 characters. The Test tab widens
          to 90rem. */
       @media (width >= 60rem) {
-        main { display: flex; flex-direction: column; height: 100dvh; }
-        main > div { flex: 1; min-height: 0; overflow-y: auto; }
-        .test-layout { height: 100%; max-width: 90rem; margin: 0 auto; box-sizing: border-box; padding: 1.5rem; display: grid; grid-template-columns: 22rem minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 1.5rem; }
-        .setup { grid-area: 1 / 1; overflow-y: auto; margin: -0.25rem; padding: 0.25rem 0.25rem 1rem; }
+        .test-layout { max-width: 90rem; margin: 0 auto; padding: 1.5rem; display: grid; grid-template-columns: 22rem minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 1.5rem; }
+        .setup { grid-area: 1 / 1; }
         .conversation { grid-area: 1 / 2; }
-        /* The past sessions fill what the start form leaves of the column, at least 16rem (about four
-           sessions); with the settings open on a short screen, the column scrolls instead. */
-        .past-sessions { flex: 1 1 0; min-height: 16rem; }
-        .past-list { flex: 1; min-height: 0; max-height: none; }
       }
-      /* Narrower, as on a phone: one column, and a session's conversation fills the screen below the
-         header, the start form and the past sessions after it. */
+      /* Narrower, as on a phone: one column. Before a session, the start form and the past sessions
+         fill it; with one, the conversation takes three fifths, a round guess that leaves the
+         transcript most of the screen, and the start form and the past sessions share the rest. */
       @media (width < 60rem) {
         .top-inner { padding: 0 0.75rem; }
-        .conversation { height: calc(100svh - var(--top) - 1.5rem); min-height: 22rem; }
+        .conversation { flex: 3 1 0; min-height: 0; }
+        .setup { flex: 2 1 0; }
         .test-layout[data-session="none"] .conversation { display: none; }
         .turn { max-width: 90%; }
       }
@@ -235,11 +236,11 @@
          them until scrolled and a long transcript or list looks cut off. Chrome and Safari draw these;
          Firefox, which doesn't, gets the standard properties, which Chrome would otherwise prefer and
          hide them again. */
-      :is(.lines, .past-list, .setup, .notices)::-webkit-scrollbar { width: 10px; }
-      :is(.lines, .past-list, .setup, .notices)::-webkit-scrollbar-track { background: transparent; }
-      :is(.lines, .past-list, .setup, .notices)::-webkit-scrollbar-thumb { background: var(--scroll) padding-box; border: 2px solid transparent; border-radius: 999px; }
+      :is(.lines, .past-list, .start, .notices)::-webkit-scrollbar { width: 10px; }
+      :is(.lines, .past-list, .start, .notices)::-webkit-scrollbar-track { background: transparent; }
+      :is(.lines, .past-list, .start, .notices)::-webkit-scrollbar-thumb { background: var(--scroll) padding-box; border: 2px solid transparent; border-radius: 999px; }
       @supports not selector(::-webkit-scrollbar) {
-        :is(.lines, .past-list, .setup, .notices) { scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; }
+        :is(.lines, .past-list, .start, .notices) { scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; }
       }
       /* Hover effects only where a pointer hovers: on a touch screen they would stick after a tap. */
       @media (hover: hover) {
