@@ -69,14 +69,15 @@ export function App() {
   const awake = useRef<StayAwake>(undefined);
   const starter = useRef(new Starter((a, r, o) => startSession(a, r, fetch, o)));
 
-  // Listed again after an agent is published, which may add one or change what it asks for.
+  // Listed again after an agent is published, which may add one or change what it asks for, and
+  // after one is deleted, which takes it out of the picker, the picked one included.
   const loadAgents = useCallback(() => {
     setListing(true);
     listAgents()
       .then(
         (list) => {
           setAgents(list);
-          setAgentId((id) => id || list[0]?.id || "");
+          setAgentId((id) => (list.some((a) => a.id === id) ? id : list[0]?.id || ""));
         },
         (e: unknown) => setError(message(e)),
       )
@@ -170,7 +171,7 @@ export function App() {
         </SessionsPanel>
       </div>
       <div hidden={tab !== "agents"} className="agents">
-        <AgentsTab onPublished={loadAgents} />
+        <AgentsTab onChanged={loadAgents} />
       </div>
     </main>
   );

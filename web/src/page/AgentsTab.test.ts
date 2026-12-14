@@ -51,13 +51,23 @@ const drawn = (props: Partial<AgentsViewProps>) =>
       busy: false,
       result: "",
       error: "",
-      on: { pick: none, form: none, publish: none, revert: none, clone: none, publishFile: none },
+      on: {
+        pick: none,
+        form: none,
+        publish: none,
+        revert: none,
+        clone: none,
+        publishFile: none,
+        delete: none,
+        confirmDelete: none,
+        cancelDelete: none,
+      },
       ...props,
     }),
   );
 const options = (html: string) => [...html.matchAll(/<option[^>]*>([^<]*)</g)].map((m) => m[1]);
 const buttons = (html: string) =>
-  [...html.matchAll(/<button type="button"( disabled="")?>([^<]*)</g)].map(
+  [...html.matchAll(/<button type="button"(?: class="[^"]*")?( disabled="")?>([^<]*)</g)].map(
     (m) => m[2] + (m[1] ? " (disabled)" : ""),
   );
 
@@ -112,7 +122,13 @@ test("a picked agent shows what voice holds, then one labelled field per setting
     html,
     /<option value="">The server&#x27;s<\/option><option value="bf_emma" selected="">bf_emma<\/option><option value="af_heart">af_heart</,
   );
-  assert.deepEqual(buttons(html), ["Publish", "Revert", "Clone", "Publish the file as it is"]);
+  assert.deepEqual(buttons(html), [
+    "Publish",
+    "Revert",
+    "Clone",
+    "Publish the file as it is",
+    "Delete",
+  ]);
 });
 
 test("the summary's documents are checked among the session context names, each model is picked from its own list or Other with its name, and the speed is text checked against voice's range", () => {
@@ -228,6 +244,7 @@ test("edits not yet published hold off picking another agent, cloning and publis
     "Revert",
     "Clone (disabled)",
     "Publish the file as it is (disabled)",
+    "Delete (disabled)",
   ]);
 });
 
@@ -241,4 +258,55 @@ test("a press's result line, or what it failed with, shows beside the form", () 
     drawn({ ...shown, error: "voice-guide refused it: the agent file: name is missing" }),
     /<\/div><div class="error">voice-guide refused it: the agent file: name is missing<\/div><\/section>/,
   );
+});
+
+test("Delete is offered for a published local file and for a published agent with no file, never for a shipped one, which says its file is in the repository", () => {
+  const gone = { id: "01900000-0000-7000-8000-00000000000a", name: "Gone" };
+  const all = { ...list, unfiled: [gone] };
+  assert.deepEqual(options(drawn({ list: all })).slice(-2), [
+    "Gone · published, no file",
+    "New agent",
+  ]);
+  const unfiled = drawn({ list: all, picked: gone.id });
+  assert.deepEqual(buttons(unfiled), ["Delete"]);
+  assert.match(unfiled, /with no agent file in either folder: Delete is all it offers/);
+  const shipped = drawn({ list: all, picked: "lamp.md", form, published });
+  assert.doesNotMatch(shipped, />Delete</);
+  assert.match(
+    shipped,
+    /agents\/lamp.md · in the repository, so it isn&#x27;t deleted here: scripts\/run.sh would publish it back/,
+  );
+  const never = drawn({ list: { files: [file("guide.md", "local", null)] }, picked: "guide.md" });
+  assert.doesNotMatch(never, />Delete</);
+  const sameId = {
+    ...file("copy.md", "local", 1),
+    same_id_as: [{ path: "lamp.md", folder: "shipped" as const }],
+  };
+  assert.doesNotMatch(
+    drawn({ list: { files: [sameId] }, picked: "copy.md", form, published }),
+    />Delete</,
+  );
+});
+
+test("Delete asks first in the page, naming the agent and what stays, and for a local file where it moves", () => {
+  const local = drawn({ list, picked: "coach.md", form, published, confirming: true });
+  assert.match(
+    local,
+    /<div role="alertdialog" aria-label="Delete coach"><p>Delete coach\? voice-guide will no longer offer it. A session already running with it finishes, and past conversations with it stay. Its file moves to seed\/local\/agents\/deleted\/, and publishing it again brings the agent back.<\/p>/,
+  );
+  assert.deepEqual(buttons(local).slice(-3), ["Delete (disabled)", "Delete coach", "Keep it"]);
+  const edited = drawn({
+    list,
+    picked: "coach.md",
+    form,
+    published,
+    confirming: true,
+    dirty: true,
+  });
+  assert.deepEqual(buttons(edited).slice(-2), ["Delete coach (disabled)", "Keep it"]);
+  const gone = { id: "01900000-0000-7000-8000-00000000000a", name: "Gone" };
+  const unfiled = drawn({ list: { ...list, unfiled: [gone] }, picked: gone.id, confirming: true });
+  assert.match(unfiled, /past conversations with it stay.<\/p>/);
+  assert.doesNotMatch(unfiled, /Its file moves/);
+  assert.doesNotMatch(drawn({ list, picked: "coach.md", form, published }), /alertdialog/);
 });

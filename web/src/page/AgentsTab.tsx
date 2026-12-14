@@ -1,4 +1,4 @@
-import { type ChangeEvent, type ReactNode, useEffect, useState } from "react";
+import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import {
   type AgentForm,
   agentModels,
@@ -15,6 +15,7 @@ import {
   type AgentFile,
   type AgentFiles,
   type AgentVersion,
+  deleteAgent,
   listAgentFiles,
   publishAgent,
   publishAgentFile,
@@ -32,11 +33,58 @@ const when = (t: string) => `${t.replace("T", " ").slice(0, 19)} UTC`;
 // The newest version voice holds of the picked agent: null when it has none.
 type Published = { version: number; published_at: string } | null;
 
+// What Delete deletes for the picked entry: a published local file's agent, with the file's name,
+// or a published agent no file holds. A shipped agent has none, since its file is in the repository,
+// and neither has a file whose id another file holds, which the route would refuse.
+function deletable(
+  list: AgentFiles | undefined,
+  picked: string,
+): { id: string; name: string; path?: string } | undefined {
+  const f = list?.files.find((x) => x.path === picked);
+  if (!f) return list?.unfiled?.find((a) => a.id === picked);
+  if (f.folder === "local" && f.version !== null && !f.same_id_as.length)
+    return { id: f.id, name: f.name || f.path, path: f.path };
+}
+
+// Delete's confirm, in the page rather than window.confirm, which holds the whole page until
+// answered. Keep it takes the focus as it opens, which also scrolls the confirm into view below a
+// long form, so Enter keeps the agent. held disables deleting while a press runs or the form holds
+// edits, which the delete's reload would drop.
+function ConfirmDelete(props: {
+  name: string;
+  moves?: string;
+  held: boolean;
+  on: { confirm(): void; cancel(): void };
+}) {
+  const keep = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    keep.current?.focus();
+  }, []);
+  return (
+    <div role="alertdialog" aria-label={`Delete ${props.name}`}>
+      <p>
+        {`Delete ${props.name}? voice-guide will no longer offer it. A session already running with it finishes, and past conversations with it stay.`}
+        {props.moves &&
+          ` Its file moves to ${props.moves}, and publishing it again brings the agent back.`}
+      </p>
+      <div className="row">
+        <button type="button" className="danger" onClick={props.on.confirm} disabled={props.held}>
+          {`Delete ${props.name}`}
+        </button>
+        <button type="button" ref={keep} onClick={props.on.cancel}>
+          Keep it
+        </button>
+      </div>
+    </div>
+  );
+}
+
 // The Agents tab: a dropdown of every agent file, and a form of the picked agent's settings as voice
 // holds them, which Publish writes to the agent's file and publishes. A shipped agent shows
-// read-only, to clone into a test agent, so the page never edits a tracked file. onPublished is told
-// after each publish, since a first one adds an agent a session can start with.
-export function AgentsTab({ onPublished }: { onPublished?: () => void }) {
+// read-only, to clone into a test agent, so the page never edits a tracked file. onChanged is told
+// after each publish and delete, since a first publish adds an agent a session can start with and a
+// delete takes one away.
+export function AgentsTab({ onChanged }: { onChanged?: () => void }) {
   const [list, setList] = useState<AgentFiles>();
   const [voices, setVoices] = useState<string[]>([]);
   const [picked, setPicked] = useState("");
@@ -46,6 +94,8 @@ export function AgentsTab({ onPublished }: { onPublished?: () => void }) {
   // Undefined until voice has said.
   const [published, setPublished] = useState<Published>();
   const [busy, setBusy] = useState(false);
+  // Whether Delete was pressed and waits for its confirm.
+  const [confirming, setConfirming] = useState(false);
   // How the last press went: its result line, or what it failed with.
   const [result, setResult] = useState("");
   const [error, setError] = useState("");
@@ -92,11 +142,12 @@ export function AgentsTab({ onPublished }: { onPublished?: () => void }) {
 
   return (
     <AgentsView
-      {...{ list, voices, picked, form, published, busy, result, error, fills }}
+      {...{ list, voices, picked, form, published, busy, result, error, fills, confirming }}
       dirty={JSON.stringify(form) !== JSON.stringify(base)}
       on={{
         pick: (path) => {
           setPicked(path);
+          setConfirming(false);
           show(undefined, undefined);
           if (path === newAgent) {
             setResult("");
@@ -119,7 +170,7 @@ export function AgentsTab({ onPublished }: { onPublished?: () => void }) {
             try {
               const { line, agent } = await publishAgent({ ...settings, modified: file?.modified });
               fill(agent);
-              onPublished?.();
+              onChanged?.();
               return line;
             } finally {
               // The file is written before voice is asked, so it changed even when voice refused,
@@ -149,9 +200,27 @@ export function AgentsTab({ onPublished }: { onPublished?: () => void }) {
             if (!file) return "";
             const line = await publishAgentFile(file.path);
             fill(await readAgent(file.id));
-            onPublished?.();
+            onChanged?.();
             await loadList();
             return line;
+          }),
+        delete: () => setConfirming(true),
+        cancelDelete: () => setConfirming(false),
+        confirmDelete: () =>
+          run(async () => {
+            setConfirming(false);
+            const agent = deletable(list, picked);
+            if (!agent) return "";
+            try {
+              await deleteAgent(agent.id, agent.path);
+              setPicked("");
+              show(undefined, undefined);
+              return `deleted ${agent.name}`;
+            } finally {
+              // Read again after a refusal too: a file that couldn't be moved is deleted all the same.
+              onChanged?.();
+              await loadList();
+            }
           }),
       }}
     />
@@ -179,7 +248,12 @@ export type AgentsViewProps = {
   busy: boolean;
   result: string;
   error: string;
-  on: Record<"publish" | "revert" | "clone" | "publishFile", () => void> & {
+  // Whether Delete waits for its confirm.
+  confirming?: boolean;
+  on: Record<
+    "publish" | "revert" | "clone" | "publishFile" | "delete" | "confirmDelete" | "cancelDelete",
+    () => void
+  > & {
     pick(path: string): void;
     form(form: AgentForm): void;
   };
@@ -189,6 +263,7 @@ export function AgentsView(props: AgentsViewProps) {
   const { list, voices, picked, form, dirty, fills, published, busy, result, error, on } = props;
   const file = list?.files.find((f) => f.path === picked);
   const shipped = file?.folder === "shipped";
+  const doomed = deletable(list, picked);
   return (
     <section>
       {list?.problem && <div className="error">{list.problem}</div>}
@@ -207,6 +282,11 @@ export function AgentsView(props: AgentsViewProps) {
               {`${f.name || f.path} · ${f.folder === "shipped" ? "shipped, " : ""}${version(f)}`}
             </option>
           ))}
+          {list?.unfiled?.map((a) => (
+            <option key={a.id} value={a.id}>
+              {`${a.name} · published, no file`}
+            </option>
+          ))}
           <option value={newAgent}>New agent</option>
         </select>
       </div>
@@ -216,6 +296,13 @@ export function AgentsView(props: AgentsViewProps) {
           {`${folders[file.folder]}${file.path}`}
           {file.same_id_as.length > 0 &&
             ` · same id as ${file.same_id_as.map((o) => folders[o.folder] + o.path).join(", ")}, so neither is published until one gets a new id`}
+          {shipped &&
+            " · in the repository, so it isn't deleted here: scripts/run.sh would publish it back"}
+        </p>
+      )}
+      {doomed && !file && (
+        <p className="meta">
+          Published, with no agent file in either folder: Delete is all it offers.
         </p>
       )}
       {published && (
@@ -252,7 +339,7 @@ export function AgentsView(props: AgentsViewProps) {
           on={on.form}
         />
       )}
-      {(form || file) && (
+      {(form || file || doomed) && (
         <div className="row">
           {form && !shipped && (
             <>
@@ -274,7 +361,20 @@ export function AgentsView(props: AgentsViewProps) {
               Publish the file as it is
             </button>
           )}
+          {doomed && (
+            <button type="button" onClick={on.delete} disabled={busy || dirty || props.confirming}>
+              Delete
+            </button>
+          )}
         </div>
+      )}
+      {doomed && props.confirming && (
+        <ConfirmDelete
+          name={doomed.name}
+          moves={file ? `${folders.local}deleted/` : undefined}
+          held={busy || dirty}
+          on={{ confirm: on.confirmDelete, cancel: on.cancelDelete }}
+        />
       )}
       {result && <p className="meta">{result}</p>}
       {error && <div className="error">{error}</div>}

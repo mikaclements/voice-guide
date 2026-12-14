@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { link, lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { Incoming, Reply } from "./product-server.ts";
 
@@ -49,14 +49,15 @@ type Settings = {
 
 // The routes behind the page's Agents tab, mounted at /product beside the product's own: the files
 // in both folders with their published versions, an agent's newest version as voice holds it, the
-// form written to its file and published, and a file published as it is on disk. call reaches voice
+// form written to its file and published, a file published as it is on disk, and an agent deleted,
+// its local file moved aside. call reaches voice
 // with the product key, which these routes never see. Answers true when the request was one of these
 // routes.
 export function agentFileRoutes(folders: AgentFolders, call: Voice, hosts: readonly string[]) {
   return async (req: Incoming, to: Reply): Promise<boolean> => {
     const url = new URL(req.url ?? "/", "http://product");
     const route = `${req.method} ${url.pathname}`;
-    const writes = ["POST /agent", "POST /publish"];
+    const writes = ["POST /agent", "POST /publish", "POST /delete-agent"];
     if (!["GET /agent-files", "GET /agent", ...writes].includes(route)) return false;
     try {
       if (fromAnotherHost(req, hosts)) return fail(to, 403, hostRefused);
@@ -75,6 +76,7 @@ export function agentFileRoutes(folders: AgentFolders, call: Voice, hosts: reado
       const asked = await readJSON(req, limit).catch(() => undefined);
       if (!asked) return fail(to, 413, "the request is over the limit");
       if (route === "POST /agent") return await write(folders, asked, call, to);
+      if (route === "POST /delete-agent") return await remove(folders, asked, call, to);
       const path = typeof asked.path === "string" ? asked.path : "";
       if (!fileName.test(path)) return badPath(to);
       const found = await find(folders, path);
@@ -156,13 +158,17 @@ export function fromElsewhere(
 
 async function list(folders: AgentFolders, call: Voice) {
   const all = await scan(folders);
+  let problem: string | undefined;
+  const unfiled = await withoutFiles(call, all).catch((err) => {
+    problem ??= message(err);
+    return [];
+  });
   // One file per name, a local one in place of a shipped one.
   const listed = all
     .filter(
       (f) => f.folder === "local" || !all.some((o) => o.folder === "local" && o.path === f.path),
     )
     .sort((a, b) => (a.path < b.path ? -1 : 1));
-  let problem: string | undefined;
   const files = await Promise.all(
     listed.map(async (f) => {
       const file = { ...shown(f), id: f.id, name: f.name, same_id_as: sameId(all, f) };
@@ -174,7 +180,23 @@ async function list(folders: AgentFolders, call: Voice) {
       }
     }),
   );
-  return { files, problem };
+  return { files, unfiled, problem };
+}
+
+// The workspace's published agents that no file in either folder holds, such as one whose file was
+// removed: the page can only delete them, as nothing would publish them again.
+async function withoutFiles(call: Voice, all: Scanned[]) {
+  let res: Response;
+  try {
+    res = await call("/v1/agents");
+  } catch (err) {
+    throw new Error(`the product's server couldn't reach voice: ${message(err)}`);
+  }
+  if (!res.ok) throw new Error(`voice refused listing the agents (${res.status})`);
+  const { agents }: { agents: { id: string; name: string }[] } = await res.json();
+  return agents
+    .filter((a) => !all.some((f) => sameUUID(f.id, a.id)))
+    .map((a) => ({ id: a.id, name: a.name }));
 }
 
 // Every agent file in both folders, a shipped one that a local one of its name takes the place of
@@ -303,6 +325,62 @@ async function write(
   return await answer(to, () => put(call, s.id, Buffer.from(text)));
 }
 
+// Deletes the agent in voice, then moves its local file, when it has one, into the local folder's
+// deleted/, which the list never reads, so the next publish of the folder doesn't bring it back.
+// Voice is asked first, so a refused delete leaves the file where it was. A shipped file is never
+// moved, as the page never edits a tracked file, and the shipped folder is published at every start,
+// so its agent is refused whether or not the page named its file. The path is the file the page's
+// list showed for the agent; another, or none where a file holds the id, means the list is stale.
+async function remove(
+  folders: AgentFolders,
+  asked: Record<string, unknown>,
+  call: Voice,
+  to: Reply,
+) {
+  const id = typeof asked.id === "string" ? asked.id : "";
+  // The id goes in the path to voice, so nothing but a UUID may reach it.
+  if (!uuid.test(id)) return fail(to, 400, "the id must be a UUID");
+  const path = asked.path;
+  if (path !== undefined && (typeof path !== "string" || !fileName.test(path))) return badPath(to);
+  const holders = (await scan(folders)).filter((f) => sameUUID(f.id, id));
+  const shipped = holders.find((f) => f.folder === "shipped");
+  if (shipped) {
+    return fail(to, 403, `${shipped.path} is shipped, so its agent is published at every start`);
+  }
+  if (holders.length > 1) {
+    const named = holders.map((o) => o.path).join(", ");
+    return fail(to, 409, `${id} is the id of ${named}; give all but one of them a new id`);
+  }
+  const held = holders[0];
+  if (held?.path !== path) {
+    return fail(to, 409, "the agent files changed since the list loaded; reload");
+  }
+  const aside = held && join(folders.local, "deleted", held.path);
+  if (aside && (await lstat(aside).catch(() => undefined))) {
+    return fail(to, 409, `deleted/${held.path} exists in the local folder; move it away first`);
+  }
+  let res: Response;
+  try {
+    res = await call(`/v1/agents/${id}`, { method: "DELETE" });
+  } catch (err) {
+    return fail(to, 502, `the product's server couldn't reach voice: ${message(err)}`);
+  }
+  if (res.status !== 204 || !held || !aside) return await pass(to, res);
+  try {
+    await mkdir(dirname(aside), { recursive: true });
+    // A link, unlike a rename, fails rather than replace a file that took the name since the check.
+    await link(held.file, aside);
+    await rm(held.file);
+  } catch (err) {
+    return fail(
+      to,
+      500,
+      `voice deleted the agent, but ${held.path} couldn't be moved to deleted/ (${message(err)}): it is still listed, and publishing it brings the agent back`,
+    );
+  }
+  return await pass(to, res);
+}
+
 // Voice's answer as it is, problems included, so the page reads them as voice's own; a voice that
 // can't be reached is the product's server's 502, with the reason.
 async function answer(to: Reply, ask: () => Promise<Response>) {
@@ -312,6 +390,10 @@ async function answer(to: Reply, ask: () => Promise<Response>) {
   } catch (err) {
     return fail(to, 502, `the product's server couldn't reach voice: ${message(err)}`);
   }
+  return await pass(to, res);
+}
+
+async function pass(to: Reply, res: Response) {
   to.statusCode = res.status;
   to.setHeader("Content-Type", res.headers.get("Content-Type") ?? "application/json");
   to.end(await res.text());
