@@ -162,7 +162,7 @@ type StartFormProps = {
     voice(voice: string): void;
     speed(speed: string): void;
     document(name: string, content: string): void;
-    // Plays the agent saying its name in the voice and speed a start would use.
+    // Plays the voice a start would use saying its name, at the speed a start would use.
     preview(): void;
     start(): void;
   };
@@ -220,34 +220,35 @@ export function StartForm(props: StartFormProps) {
         <label className="label" htmlFor="start-agent">
           Agent
         </label>
-        <select
-          id="start-agent"
-          value={agentId}
-          onChange={(e) => {
-            on.agent(e.target.value);
-            // Another agent's conversations aren't its to continue.
-            on.conversation("");
-          }}
-          disabled={busy || !agents.length}
-        >
-          {!agents.length && (
-            <option value="">{listing ? "Loading agents…" : "No agents to start"}</option>
-          )}
-          {agents.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          className="quiet"
-          onClick={on.preview}
-          disabled={!agentId || previewing || badSpeed}
-          title="Plays the agent saying its name in the voice and speed set below"
-        >
-          {previewing ? "Playing…" : "Preview voice"}
-        </button>
+        <div className="with-button">
+          <select
+            id="start-agent"
+            value={agentId}
+            onChange={(e) => {
+              on.agent(e.target.value);
+              // Another agent's conversations aren't its to continue.
+              on.conversation("");
+            }}
+            disabled={busy || !agents.length}
+          >
+            {!agents.length && (
+              <option value="">{listing ? "Loading agents…" : "No agents to start"}</option>
+            )}
+            {agents.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={on.preview}
+            disabled={!agentId || previewing || badSpeed}
+            title="Plays the voice saying its name, as the agent would speak with the settings below"
+          >
+            {previewing ? "Playing…" : "Preview voice"}
+          </button>
+        </div>
       </div>
       {agent?.description && <p className="hint agent-note">{agent.description}</p>}
       <div className="field">

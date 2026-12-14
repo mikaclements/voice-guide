@@ -71,7 +71,7 @@ export function startOptions(
   };
 }
 
-// The agent saying its name in the voice and speed a start with these options would use, as Ogg Opus.
+// The voice a start with these options would use saying its name, at that speed, as Ogg Opus.
 export async function previewVoice(
   agentId: string,
   options: Pick<StartOptions, "voice" | "speed">,

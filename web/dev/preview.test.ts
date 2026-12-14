@@ -66,7 +66,7 @@ test("Kokoro is looked for where run.sh starts it, unless VOICE_TTS_URL says whe
   ]);
 });
 
-test("a preview says the agent's name in its own voice and speed, as Ogg Opus", async () => {
+test("a preview is the agent's own voice saying its name, at the agent's speed, as Ogg Opus", async () => {
   const { p, asked } = previews(["http://mlx"]);
   const res = reply();
   assert.equal(await previewRoute(p, request(JSON.stringify({ agent_id: agentId })), res), true);
@@ -76,13 +76,17 @@ test("a preview says the agent's name in its own voice and speed, as Ogg Opus", 
   assert.equal(asked[0]?.url, "http://mlx/v1/audio/speech");
   assert.deepEqual(asked[0]?.body, {
     model: "kokoro",
-    input: previewSentence("Mock interviewer"),
+    input: "Hello, my name is Emma.",
     voice: "bf_emma",
     response_format: "opus",
     stream: false,
     speed: 1.1,
   });
-  assert.equal(previewSentence("Mock interviewer"), "Hi, my name is Mock interviewer.");
+});
+
+test("a voice says the name after its language", () => {
+  assert.equal(previewSentence("af_kore"), "Hello, my name is Kore.");
+  assert.equal(previewSentence("jf_alpha"), "Hello, my name is Alpha.");
 });
 
 test("the voice and speed chosen for the start win over the agent's", async () => {
@@ -90,6 +94,7 @@ test("the voice and speed chosen for the start win over the agent's", async () =
   const body = JSON.stringify({ agent_id: agentId, voice: "af_heart", speed: 0.8 });
   await previewRoute(p, request(body), reply());
   assert.equal(asked[0]?.body.voice, "af_heart");
+  assert.equal(asked[0]?.body.input, "Hello, my name is Heart.");
   assert.equal(asked[0]?.body.speed, 0.8);
 });
 
