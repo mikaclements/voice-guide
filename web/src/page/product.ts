@@ -71,6 +71,21 @@ export function startOptions(
   };
 }
 
+// The voice a start with these options would use saying its name, at that speed, as Ogg Opus.
+export async function previewVoice(
+  agentId: string,
+  options: Pick<StartOptions, "voice" | "speed">,
+  fetcher: typeof fetch = fetch,
+): Promise<Blob> {
+  const res = await fetcher("/product/preview", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ agent_id: agentId, ...options }),
+  });
+  if (!res.ok) throw await problemFrom(res);
+  return res.blob();
+}
+
 // The voices a session may speak in.
 export async function listVoices(fetcher: typeof fetch = fetch): Promise<string[]> {
   return (await product<{ voices: string[] }>(fetcher, "/product/voices")).voices;

@@ -8,6 +8,7 @@ import {
   parseHosts,
   readJSON,
 } from "./agent-files.ts";
+import { kokoroAddresses, previewRoute } from "./preview.ts";
 import { seedFile } from "./seed.ts";
 import {
   documentsFor,
@@ -56,6 +57,8 @@ type Product = {
   // serves the page under. None unless set.
   hosts?: readonly string[];
   fetcher?: typeof fetch;
+  // Where Kokoro may answer, for previews of an agent's voice: kokoroAddresses() unless set.
+  kokoro?: string[];
   // How long a call to voice may take before the product's server gives up on it, defaultTimeoutMs
   // unless set.
   timeoutMs?: number;
@@ -69,7 +72,7 @@ export const defaultTimeoutMs = 10_000;
 export type Reply = {
   statusCode: number;
   setHeader(name: string, value: string): unknown;
-  end(body: string): unknown;
+  end(body: string | Uint8Array): unknown;
 };
 
 // What the routes read of a request: where it goes, and its body as it arrives.
@@ -110,7 +113,7 @@ export function devProduct(): Plugin {
   };
 }
 
-// The product's routes, mounted at /product: GET /agents, and POST /start with the agent and the
+// The product's routes, mounted at /product: GET /agents, POST /preview, and POST /start with the agent and the
 // request ID, which voice repeats as the same session. Voice's answers pass through as they are, so
 // the page reads its problems as it reads voice's own.
 export function productRoutes(product: Product) {
@@ -147,6 +150,15 @@ export function productRoutes(product: Product) {
     hosts,
   };
 
+  const previews = {
+    call,
+    pass,
+    fail,
+    kokoro: product.kokoro ?? kokoroAddresses(),
+    fetcher,
+    hosts,
+  };
+
   return async (req: Incoming, to: Reply) => {
     try {
       if (!product.key) {
@@ -161,6 +173,7 @@ export function productRoutes(product: Product) {
         return await pass(await call("/v1/agents"), to);
       }
       if (await sessionRoutes(sessions, req, to)) return;
+      if (await previewRoute(previews, req, to)) return;
       if (req.url === "/start" && req.method === "POST") {
         const refusal = fromElsewhere(req, hosts);
         if (refusal) return fail(to, ...refusal);
