@@ -15,8 +15,13 @@ export type AgentFile = {
   // The other agent files with this one's id, which a publish refuses until one gets a new id.
   same_id_as: { path: string; folder: "local" | "shipped" }[];
 };
-// The files, and why voice couldn't say their versions when it couldn't.
-export type AgentFiles = { files: AgentFile[]; problem?: string };
+// The files, the workspace's published agents no file holds, and why voice couldn't say their
+// versions or list its agents when it couldn't.
+export type AgentFiles = {
+  files: AgentFile[];
+  unfiled?: { id: string; name: string }[];
+  problem?: string;
+};
 
 // An agent's settings under its agent file's names and in its shapes: null or empty where the file
 // leaves a setting out.
@@ -84,6 +89,12 @@ export async function publishAgent(
 export async function publishAgentFile(path: string, fetcher: typeof fetch = fetch) {
   const res = await send(fetcher, "POST", "/product/publish", { path });
   return publishedLine(res.status, await res.json());
+}
+
+// Has the dev server delete the agent in voice, then move its local file, when path names one, into
+// seed/local/agents/deleted/. A refusal throws with its reason.
+export async function deleteAgent(id: string, path?: string, fetcher: typeof fetch = fetch) {
+  await send(fetcher, "POST", "/product/delete-agent", { id, path });
 }
 
 // Voice saved a new version, or had it; and when text-to-speech couldn't be asked, the agent's voice

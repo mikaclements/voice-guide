@@ -72,6 +72,8 @@ function voice(answer: (c: Call) => Response | Promise<Response>) {
   return { fetcher, calls };
 }
 const notFound = () => new Response(null, { status: 404 });
+// Voice's list of the workspace's agents, empty.
+const noAgents = () => Response.json({ agents: [] });
 const down = (async () => {
   throw new TypeError("fetch failed");
 }) as typeof fetch;
@@ -141,7 +143,9 @@ test("the list shows each agent file once, a local file in place of a shipped on
   const v = voice((c) =>
     c.url === `http://voice/v1/agents/${templateId}`
       ? Response.json({ version: 3, published_at: "2026-01-02T03:04:05Z" })
-      : notFound(),
+      : c.url === "http://voice/v1/agents"
+        ? noAgents()
+        : notFound(),
   );
   const res = await send(routes(f, v.fetcher), "/agent-files", "GET");
   assert.equal(res.statusCode, 200);
@@ -163,8 +167,8 @@ test("the list shows each agent file once, a local file in place of a shipped on
 test("with no agent files the list is empty", async (t) => {
   const f = await folders(t);
   await rm(join(f.shipped, templateFile));
-  const res = await send(routes(f, voice(notFound).fetcher), "/agent-files", "GET");
-  assert.deepEqual(JSON.parse(res.body), { files: [] });
+  const res = await send(routes(f, voice(noAgents).fetcher), "/agent-files", "GET");
+  assert.deepEqual(JSON.parse(res.body), { files: [], unfiled: [] });
 });
 
 test("with voice down the list still shows the files, each version unknown, and says why", async (t) => {
@@ -236,6 +240,7 @@ const writes: [string, string, unknown][] = [
   // A new agent, which a missing check would write and publish.
   ["/agent", "POST", form({ name: "Intruder" })],
   ["/publish", "POST", { path: "coach.md" }],
+  ["/delete-agent", "POST", { id: otherId, path: "coach.md" }],
 ];
 
 test("a write or publish sent from another site, from another port of this machine, or not as JSON is refused", async (t) => {
@@ -444,6 +449,137 @@ test("a file voice would refuse unread is refused before it is sent: over 256 Ki
   assert.equal((await send(route, "/publish", "POST", { path: "big.md" })).statusCode, 413);
   assert.equal((await send(route, "/publish", "POST", { path: "lost.md" })).statusCode, 422);
   assert.equal(v.calls.length, 0);
+});
+
+// A voice that answers a delete as deleted answers, and lists no agents.
+const deletes = (deleted: () => Response) =>
+  voice((c) => (c.method === "DELETE" ? deleted() : noAgents()));
+const coach = agentFile(otherId, "Coach");
+
+test("a delete asks voice with the key first, then moves the local file into deleted/, which the list never reads", async (t) => {
+  const f = await folders(t);
+  await localFile(f, "coach.md", coach);
+  const v = deletes(() => new Response(null, { status: 204 }));
+  const route = routes(f, v.fetcher);
+  const res = await send(route, "/delete-agent", "POST", { id: otherId, path: "coach.md" });
+  assert.equal(res.statusCode, 204);
+  assert.deepEqual(
+    [v.calls[0].url, v.calls[0].method, v.calls[0].auth],
+    [`http://voice/v1/agents/${otherId}`, "DELETE", `Bearer ${key}`],
+  );
+  assert.deepEqual(await readdir(f.local), ["deleted"]);
+  assert.equal(await readFile(join(f.local, "deleted", "coach.md"), "utf8"), coach);
+  const { files } = JSON.parse((await send(route, "/agent-files", "GET")).body);
+  assert.deepEqual(
+    files.map((x: { path: string }) => x.path),
+    [templateFile],
+  );
+});
+
+test("a delete voice refuses leaves the file in place and passes voice's reason on", async (t) => {
+  const f = await folders(t);
+  await localFile(f, "coach.md", coach);
+  for (const status of [404, 403, 503]) {
+    const problem = { title: "Refused", status, detail: `no, ${status}` };
+    const v = deletes(() =>
+      Response.json(problem, {
+        status,
+        headers: { "Content-Type": "application/problem+json" },
+      }),
+    );
+    const body = { id: otherId, path: "coach.md" };
+    const res = await send(routes(f, v.fetcher), "/delete-agent", "POST", body);
+    assert.equal(res.statusCode, status);
+    assert.deepEqual(JSON.parse(res.body), problem);
+    assert.deepEqual(await readdir(f.local), ["coach.md"], String(status));
+  }
+});
+
+test("a shipped agent is never deleted from the page, its file named or not", async (t) => {
+  const f = await folders(t);
+  const v = deletes(() => new Response(null, { status: 204 }));
+  const route = routes(f, v.fetcher);
+  for (const body of [{ id: templateId, path: templateFile }, { id: templateId }]) {
+    const res = await send(route, "/delete-agent", "POST", body);
+    assert.equal(res.statusCode, 403, JSON.stringify(body));
+    assert.match(res.body, /lamp-keeper.md is shipped/);
+  }
+  assert.equal(v.calls.length, 0, "voice never heard of it");
+  assert.equal(await readFile(join(f.shipped, templateFile), "utf8"), template);
+});
+
+test("a delete with a bad id or path, or a path the list no longer shows for the id, is refused unasked", async (t) => {
+  const f = await folders(t);
+  await localFile(f, "coach.md", coach);
+  const v = deletes(() => new Response(null, { status: 204 }));
+  const route = routes(f, v.fetcher);
+  const asks: [unknown, number][] = [
+    [{ id: "../sessions" }, 400],
+    [{ id: otherId, path: "../coach.md" }, 400],
+    [{ id: otherId, path: "other.md" }, 409],
+    [{ id: otherId }, 409],
+  ];
+  for (const [body, status] of asks) {
+    const res = await send(route, "/delete-agent", "POST", body);
+    assert.equal(res.statusCode, status, JSON.stringify(body));
+  }
+  assert.equal(v.calls.length, 0);
+  assert.deepEqual(await readdir(f.local), ["coach.md"]);
+});
+
+test("a file name already taken in deleted/ is refused before voice is asked, both files kept", async (t) => {
+  const f = await folders(t);
+  await localFile(f, "coach.md", coach);
+  await mkdir(join(f.local, "deleted"));
+  await writeFile(join(f.local, "deleted", "coach.md"), "an older coach");
+  const v = deletes(() => new Response(null, { status: 204 }));
+  const body = { id: otherId, path: "coach.md" };
+  const res = await send(routes(f, v.fetcher), "/delete-agent", "POST", body);
+  assert.equal(res.statusCode, 409);
+  assert.match(res.body, /deleted\/coach.md exists/);
+  assert.equal(v.calls.length, 0);
+  assert.equal(await readFile(join(f.local, "coach.md"), "utf8"), coach);
+  assert.equal(await readFile(join(f.local, "deleted", "coach.md"), "utf8"), "an older coach");
+});
+
+test("a file that can't be moved after voice deleted its agent says so: deleted, still listed, publishing brings it back", async (t) => {
+  const f = await folders(t);
+  await localFile(f, "coach.md", coach);
+  // A file where the folder would go, so it can't be made.
+  await writeFile(join(f.local, "deleted"), "");
+  const v = deletes(() => new Response(null, { status: 204 }));
+  const body = { id: otherId, path: "coach.md" };
+  const res = await send(routes(f, v.fetcher), "/delete-agent", "POST", body);
+  assert.equal(res.statusCode, 500);
+  assert.match(res.body, /voice deleted the agent, but coach.md couldn't be moved/);
+  assert.match(res.body, /still listed, and publishing it brings the agent back/);
+  assert.equal(v.calls.length, 1);
+  assert.equal(await readFile(join(f.local, "coach.md"), "utf8"), coach);
+});
+
+test("the list names the workspace's published agents no file holds, and one is deleted without touching any file", async (t) => {
+  const f = await folders(t);
+  await localFile(f, "coach.md", coach);
+  const v = voice((c) =>
+    c.method === "DELETE"
+      ? new Response(null, { status: 204 })
+      : c.url === "http://voice/v1/agents"
+        ? Response.json({
+            agents: [
+              { id: templateId, name: "Lamp keeper", description: "" },
+              { id: otherId.toUpperCase(), name: "Coach", description: "" },
+              { id: newId, name: "Gone", description: "" },
+            ],
+          })
+        : notFound(),
+  );
+  const route = routes(f, v.fetcher);
+  const { unfiled } = JSON.parse((await send(route, "/agent-files", "GET")).body);
+  assert.deepEqual(unfiled, [{ id: newId, name: "Gone" }]);
+  const res = await send(route, "/delete-agent", "POST", { id: newId });
+  assert.equal(res.statusCode, 204);
+  assert.deepEqual(await readdir(f.local), ["coach.md"]);
+  assert.deepEqual(await readdir(f.shipped), [templateFile]);
 });
 
 test("publishing with voice down or stuck answers 502 with the reason", async (t) => {

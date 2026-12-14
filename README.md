@@ -95,6 +95,8 @@ The Agents tab's dropdown lists every agent file with the version voice-guide ha
 - **The shipped agents** in `agents/` show read-only, every field greyed out, so the page never changes a tracked file.
 - **Clone**, for any agent with no edits waiting, starts a new test agent with the same settings, a fresh `id` and "(copy)" after the name; its first Publish writes its file.
 - **Publish the file as it is** sends the file on disk: one never published, which has nothing to fill the form from yet, or one you changed in your editor. Two files with one `id`, such as a copy that kept the original's, are marked and not published until one gets a new `id`.
+- **Delete**, for a published test agent, asks you to confirm in the page, then deletes the agent in voice-guide and moves its file to `seed/local/agents/deleted/`. The Test tab stops offering it; a session already running with it finishes, and past conversations with it stay. Publishing the file again brings the agent back. A refusal says why and leaves the file where it was. A shipped agent has no Delete: its file is in the repository, and `scripts/run.sh` publishes it at every start.
+- **Agents with no file**, published but with their files since removed, are listed after the files as "published, no file", with Delete only.
 
 <a id="other-device"></a>
 ### Use the page from another device
