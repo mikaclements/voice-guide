@@ -454,7 +454,7 @@ func (s *Service) prompt(ctx context.Context, session Session, r TurnRequest) (P
 	if len(saved) > 0 {
 		last = saved[len(saved)-1].Seq
 	}
-	p := buildPrompt(version.Persona, documentsNamed(session.SessionContext, version.SessionContext), items, saved, Turn{ScreenInput: r.ScreenInput, Words: r.Words, Opening: r.Opening})
+	p := buildPrompt(version.Persona, documentsNamed(session.SessionContext, version.SessionContext), items, saved, Turn{ScreenInput: r.ScreenInput, Words: r.Words, Opening: r.Opening}, session.Continues != uuid.Nil())
 	if carried != "" {
 		p.StableLayers = append(p.StableLayers, carried)
 	}

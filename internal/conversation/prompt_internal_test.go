@@ -31,13 +31,13 @@ func loadedItems() []usercontext.Item {
 }
 
 func TestTheStableLayersStayTheSameOnEveryTurnOfASession(t *testing.T) {
-	first := buildPrompt(agentPersona, sessionContextBlocks(), loadedItems(), nil, Turn{Words: "Is the lamp lit?"})
+	first := buildPrompt(agentPersona, sessionContextBlocks(), loadedItems(), nil, Turn{Words: "Is the lamp lit?"}, false)
 	saved := []Turn{
 		{Words: "Is the lamp lit?", Reply: "It is."},
 		{ScreenInput: []ScreenInputBlock{{Name: "tide_table", Content: "High water at six."}}, Words: "When is high water?", Reply: "At six."},
 	}
 	for n := 1; n <= len(saved); n++ {
-		later := buildPrompt(agentPersona, sessionContextBlocks(), loadedItems(), saved[:n], Turn{Words: "And the fog?"})
+		later := buildPrompt(agentPersona, sessionContextBlocks(), loadedItems(), saved[:n], Turn{Words: "And the fog?"}, false)
 		if !slices.Equal(later.StableLayers, first.StableLayers) {
 			t.Errorf("turn %d's stable layers = %q, want turn 1's, byte for byte: %q", n+1, later.StableLayers, first.StableLayers)
 		}
@@ -45,8 +45,8 @@ func TestTheStableLayersStayTheSameOnEveryTurnOfASession(t *testing.T) {
 }
 
 func TestTheStableLayersAreTheSameWhenBuiltTwiceFromTheSameValues(t *testing.T) {
-	one := buildPrompt(agentPersona, sessionContextBlocks(), loadedItems(), nil, Turn{Words: "Is the lamp lit?"})
-	other := buildPrompt(agentPersona, sessionContextBlocks(), loadedItems(), nil, Turn{Words: "Is the lamp lit?"})
+	one := buildPrompt(agentPersona, sessionContextBlocks(), loadedItems(), nil, Turn{Words: "Is the lamp lit?"}, false)
+	other := buildPrompt(agentPersona, sessionContextBlocks(), loadedItems(), nil, Turn{Words: "Is the lamp lit?"}, false)
 	if !slices.Equal(one.StableLayers, other.StableLayers) {
 		t.Errorf("stable layers = %q, then %q; want the same bytes, as another instance would build them", one.StableLayers, other.StableLayers)
 	}
@@ -54,7 +54,7 @@ func TestTheStableLayersAreTheSameWhenBuiltTwiceFromTheSameValues(t *testing.T) 
 
 func TestThePersonaComesFirstThenTheUserThenTheConversationThenTheNewWords(t *testing.T) {
 	saved := []Turn{{Words: "Is the lamp lit?", Reply: "It is."}}
-	got := buildPrompt(agentPersona, sessionContextBlocks()[:1], nil, saved, Turn{ScreenInput: []ScreenInputBlock{{Name: "tide_table", Content: "High water at six."}}, Words: "When is high water?"})
+	got := buildPrompt(agentPersona, sessionContextBlocks()[:1], nil, saved, Turn{ScreenInput: []ScreenInputBlock{{Name: "tide_table", Content: "High water at six."}}, Words: "When is high water?"}, false)
 	want := Prompt{
 		StableLayers: []string{agentPersona, sessionContextIntro + "\n\n<logbook>\nThree storms this month.\n</logbook>"},
 		Conversation: []Message{{Role: RoleUser, Text: "Is the lamp lit?"}, {Role: RoleAgent, Text: "It is."}},
@@ -82,7 +82,7 @@ func TestTheSecondLayerHoldsWhatTheSessionWasGivenAboutTheUser(t *testing.T) {
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			got := buildPrompt(agentPersona, tc.sessionContext, tc.userContext, nil, Turn{Words: "Is the lamp lit?"}).StableLayers
+			got := buildPrompt(agentPersona, tc.sessionContext, tc.userContext, nil, Turn{Words: "Is the lamp lit?"}, false).StableLayers
 			if !slices.Equal(got, tc.want) {
 				t.Errorf("stable layers = %q, want %q", got, tc.want)
 			}
@@ -92,7 +92,7 @@ func TestTheSecondLayerHoldsWhatTheSessionWasGivenAboutTheUser(t *testing.T) {
 
 func TestASavedReplyComesBackByteForByte(t *testing.T) {
 	reply := "  **Bearing 040.**\n\n- Check the lamp\n- Log the storm\n\n\n"
-	got := buildPrompt(agentPersona, nil, nil, []Turn{{Words: "Where is the ferry?", Reply: reply}}, Turn{Words: "Thanks."})
+	got := buildPrompt(agentPersona, nil, nil, []Turn{{Words: "Where is the ferry?", Reply: reply}}, Turn{Words: "Thanks."}, false)
 	if text := got.Conversation[1].Text; text != reply {
 		t.Errorf("the reply in the conversation = %q, want it exactly as saved: %q", text, reply)
 	}
@@ -100,7 +100,7 @@ func TestASavedReplyComesBackByteForByte(t *testing.T) {
 
 func TestATurnWithoutAReplyLeavesOutTheAgentsMessageButKeepsTheUsers(t *testing.T) {
 	saved := []Turn{{Words: "Is the lamp lit?", Status: TurnLost}, {Words: "Is the lamp lit now?", Reply: "It is."}}
-	got := buildPrompt(agentPersona, nil, nil, saved, Turn{Words: "Thanks."}).Conversation
+	got := buildPrompt(agentPersona, nil, nil, saved, Turn{Words: "Thanks."}, false).Conversation
 	want := []Message{{Role: RoleUser, Text: "Is the lamp lit?"}, {Role: RoleUser, Text: "Is the lamp lit now?"}, {Role: RoleAgent, Text: "It is."}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("conversation = %q, want %q", got, want)
@@ -112,10 +112,10 @@ func TestATurnIsRenderedInTheConversationAsItsPromptSaidItWouldBe(t *testing.T) 
 		ScreenInput: []ScreenInputBlock{{Name: "tide_table", Content: "High water at six."}, {Name: "weather", Content: "Fog rolling in."}},
 		Words:       "Should I sound the horn?",
 	}
-	saved := buildPrompt(agentPersona, nil, nil, nil, turn).NewWordsSaved
+	saved := buildPrompt(agentPersona, nil, nil, nil, turn, false).NewWordsSaved
 
 	turn.Reply = "Yes, every two minutes."
-	got := buildPrompt(agentPersona, nil, nil, []Turn{turn}, Turn{Words: "Done."}).Conversation[0].Text
+	got := buildPrompt(agentPersona, nil, nil, []Turn{turn}, Turn{Words: "Done."}, false).Conversation[0].Text
 	if got != saved {
 		t.Errorf("the turn in the conversation = %q, want what its own prompt said it would be: %q", got, saved)
 	}
@@ -126,7 +126,7 @@ func TestASavedTurnsScreenInputIsAMarkerAndTheNewestBlockGoesWithTheNewWords(t *
 		{ScreenInput: []ScreenInputBlock{{Name: "chart", Content: "Rocks to the north."}}, Words: "Which way?", Reply: "South."},
 		{Words: "And then?", Reply: "Hold the course."},
 	}
-	got := buildPrompt(agentPersona, nil, nil, saved, Turn{Words: "How long?"})
+	got := buildPrompt(agentPersona, nil, nil, saved, Turn{Words: "How long?"}, false)
 	want := []Message{
 		{Role: RoleUser, Text: "(The user's chart changed here.)\n\nWhich way?"},
 		{Role: RoleAgent, Text: "South."},
@@ -147,7 +147,7 @@ func TestASavedTurnsScreenInputIsAMarkerAndTheNewestBlockGoesWithTheNewWords(t *
 func TestTheNewTurnsOwnBlockWinsOverASavedOne(t *testing.T) {
 	saved := []Turn{{ScreenInput: []ScreenInputBlock{{Name: "chart", Content: "Rocks to the north."}}, Words: "Which way?", Reply: "South."}}
 	next := Turn{ScreenInput: []ScreenInputBlock{{Name: "chart", Content: "Rocks to the east."}}, Words: "Now?"}
-	got := buildPrompt(agentPersona, nil, nil, saved, next)
+	got := buildPrompt(agentPersona, nil, nil, saved, next, false)
 	if want := "<chart>\nRocks to the east.\n</chart>\n\nNow?"; got.NewWords != want {
 		t.Errorf("new words = %q, want only the new turn's chart: %q", got.NewWords, want)
 	}
@@ -159,7 +159,7 @@ func TestTheNewTurnsOwnBlockWinsOverASavedOne(t *testing.T) {
 func TestTheNewWordsOwnHoldOnlyTheScreenInputTheNewTurnCarried(t *testing.T) {
 	saved := []Turn{{ScreenInput: []ScreenInputBlock{{Name: "chart", Content: "Rocks to the north."}}, Words: "Which way?", Reply: "South."}}
 	next := Turn{ScreenInput: []ScreenInputBlock{{Name: "logbook", Content: "Fog at dawn."}}, Words: "Noted?"}
-	got := buildPrompt(agentPersona, nil, nil, saved, next)
+	got := buildPrompt(agentPersona, nil, nil, saved, next, false)
 	if want := "<logbook>\nFog at dawn.\n</logbook>\n\nNoted?"; got.NewWordsOwn != want {
 		t.Errorf("new words own = %q, want only the logbook this turn carried: %q", got.NewWordsOwn, want)
 	}
@@ -174,7 +174,7 @@ func TestTwoNamesChangingAtDifferentTurnsEachGoNewestInTheirFirstOrder(t *testin
 		{ScreenInput: []ScreenInputBlock{{Name: "logbook", Content: "Fog at dawn."}}, Words: "Noted?", Reply: "Noted."},
 		{ScreenInput: []ScreenInputBlock{{Name: "chart", Content: "Rocks to the east."}}, Words: "Moved?", Reply: "Yes."},
 	}
-	got := buildPrompt(agentPersona, nil, nil, saved, Turn{Words: "Ready."})
+	got := buildPrompt(agentPersona, nil, nil, saved, Turn{Words: "Ready."}, false)
 	for i, want := range []string{
 		"(The user's chart changed here.)\n\nWhich way?",
 		"(The user's logbook changed here.)\n\nNoted?",
@@ -195,7 +195,7 @@ func TestABoardChangingEveryTurnLeavesTheEarlierConversationByteForByte(t *testi
 	var before []Message
 	for _, chart := range []string{"Rocks to the north.", "Rocks to the east.", "Rocks to the south."} {
 		next := Turn{ScreenInput: []ScreenInputBlock{{Name: "chart", Content: chart}}, Words: "And now?"}
-		got := buildPrompt(agentPersona, nil, nil, saved, next)
+		got := buildPrompt(agentPersona, nil, nil, saved, next, false)
 		if !slices.Equal(got.Conversation[:len(before)], before) {
 			t.Errorf("after %d turns the conversation = %q, want the one before it kept byte for byte: %q", len(saved), got.Conversation, before)
 		}
@@ -214,8 +214,8 @@ func TestTheSameStoredTurnsGiveTheSamePrompt(t *testing.T) {
 	next := func() Turn {
 		return Turn{ScreenInput: []ScreenInputBlock{{Name: "logbook", Content: "Clear."}}, Words: "Go?"}
 	}
-	one := buildPrompt(agentPersona, nil, nil, stored(), next())
-	other := buildPrompt(agentPersona, nil, nil, stored(), next())
+	one := buildPrompt(agentPersona, nil, nil, stored(), next(), false)
+	other := buildPrompt(agentPersona, nil, nil, stored(), next(), false)
 	if !reflect.DeepEqual(one, other) {
 		t.Errorf("prompt =\n%#v\nthen\n%#v\nwant the same bytes, as another instance would build them", one, other)
 	}
@@ -223,7 +223,7 @@ func TestTheSameStoredTurnsGiveTheSamePrompt(t *testing.T) {
 
 func TestASessionWithoutScreenInputHasNoMarkersAndNothingBeforeTheWords(t *testing.T) {
 	saved := []Turn{{Words: "Is the lamp lit?", Reply: "It is."}}
-	got := buildPrompt(agentPersona, nil, nil, saved, Turn{Words: "Thanks."})
+	got := buildPrompt(agentPersona, nil, nil, saved, Turn{Words: "Thanks."}, false)
 	want := Prompt{
 		StableLayers:  []string{agentPersona},
 		Conversation:  []Message{{Role: RoleUser, Text: "Is the lamp lit?"}, {Role: RoleAgent, Text: "It is."}},
@@ -243,7 +243,7 @@ func TestACutReplyEndsWhereTheUserStoppedHearingItAndTheirNextMessageSaysSo(t *t
 		{Words: "Ready.", Reply: reply, Status: TurnCut, Heard: heard},
 		{Words: "Wait, which team?", Reply: "Any team you led.", Status: TurnAnswered},
 	}
-	got := buildPrompt(agentPersona, nil, nil, saved, Turn{Words: "Thanks."}).Conversation
+	got := buildPrompt(agentPersona, nil, nil, saved, Turn{Words: "Thanks."}, false).Conversation
 	want := []Message{
 		{Role: RoleUser, Text: "Ready."},
 		{Role: RoleAgent, Text: "Tell me about a time you led a team. What was the hardest—"},
@@ -257,7 +257,7 @@ func TestACutReplyEndsWhereTheUserStoppedHearingItAndTheirNextMessageSaysSo(t *t
 
 func TestAReplyCutBeforeAnythingWasHeardLeavesOutTheAgentsMessage(t *testing.T) {
 	saved := []Turn{{Words: "Ready.", Reply: "Tell me about a time.", Status: TurnCut, Heard: 0}}
-	got := buildPrompt(agentPersona, nil, nil, saved, Turn{Words: "Actually, one thing first."})
+	got := buildPrompt(agentPersona, nil, nil, saved, Turn{Words: "Actually, one thing first."}, false)
 	if want := []Message{{Role: RoleUser, Text: "Ready."}}; !reflect.DeepEqual(got.Conversation, want) {
 		t.Errorf("conversation = %q, want only the user's message: %q", got.Conversation, want)
 	}
@@ -269,7 +269,7 @@ func TestAReplyCutBeforeAnythingWasHeardLeavesOutTheAgentsMessage(t *testing.T) 
 func TestTheNoteComesBeforeTheScreenInput(t *testing.T) {
 	saved := []Turn{{Words: "Ready.", Reply: "Tell me.", Status: TurnCut, Heard: 4}}
 	next := Turn{ScreenInput: []ScreenInputBlock{{Name: "weather", Content: "Fog."}}, Words: "Hold on."}
-	got := buildPrompt(agentPersona, nil, nil, saved, next).NewWords
+	got := buildPrompt(agentPersona, nil, nil, saved, next, false).NewWords
 	if want := interruptedNote + "\n\n<weather>\nFog.\n</weather>\n\nHold on."; got != want {
 		t.Errorf("new words = %q, want %q", got, want)
 	}

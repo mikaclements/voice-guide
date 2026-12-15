@@ -97,6 +97,29 @@ func TestTheOpeningOfAContinueHoldsItsConversation(t *testing.T) {
 	}
 }
 
+// Told the user had just joined, the model greeted a continued conversation as a new one, though
+// the conversation was in its instructions.
+func TestTheOpeningOfAContinueTellsTheModelTheUserCameBackAndEveryLaterPromptHoldsItByteForByte(t *testing.T) {
+	h := newServiceOverFakes(t)
+	h.publish(t, agents.Agent{ID: captainID, Name: "Ferry captain", Persona: "You know every crossing by heart.", Opens: true})
+	first, _ := h.start(t, caller, captainID, uuid.NewV7())
+	h.takeTurn(t, openingIn(first.ID))
+	s := h.continueFrom(t, caller, captainID, first.ID)
+	h.takeTurn(t, openingIn(s.ID))
+	h.takeTurn(t, turnIn(s.ID, "Where did we stop?"))
+
+	asked, _ := h.model.Requests()
+	if len(asked) != 3 || asked[0].NewWords != conversation.OpeningCue {
+		t.Fatalf("model asked %+v, want the first session's opening with the cue for a new conversation", asked)
+	}
+	if asked[1].NewWords != conversation.ContinuedOpeningCue || asked[1].NewWordsSaved != conversation.ContinuedOpeningCue {
+		t.Errorf("the continue's opening was asked with %q, want the cue for a continued conversation", asked[1].NewWords)
+	}
+	if len(asked[2].Conversation) == 0 || asked[2].Conversation[0] != (conversation.Message{Role: conversation.RoleUser, Text: conversation.ContinuedOpeningCue}) {
+		t.Errorf("the turn after the continue's opening was asked with %+v, want the continued cue first", asked[2].Conversation)
+	}
+}
+
 func TestAContinueCarriesTheNewestWholeTurnsWithinTheLimitAcrossSessions(t *testing.T) {
 	h := newServiceOverFakes(t)
 	h.model.Pieces = []string{"Aye."}
