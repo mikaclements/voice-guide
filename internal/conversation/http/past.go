@@ -140,6 +140,35 @@ func (s *server) readPastSession(w http.ResponseWriter, r *http.Request, c acces
 	s.api.Reply(w, r, http.StatusOK, "application/json", body)
 }
 
+// noSuchConversation answers every conversation out of reach alike, saying how one is named, so a
+// product sending a later session's ID learns why it isn't found.
+const noSuchConversation = "no such conversation of the user's: a conversation is named by its first session's ID, the conversation field of each of its sessions"
+
+// deleteConversation marks one of the user's conversations deleted and
+// answers 204, and 204 again for one deleted already, so a retry after a lost
+// answer is safe. The user is the product's own reference, as the list takes it.
+func (s *server) deleteConversation(w http.ResponseWriter, r *http.Request, c access.Caller) {
+	id, ok := s.api.PathID(w, r, "id", noSuchConversation)
+	if !ok {
+		return
+	}
+	err := s.svc.DeleteConversation(r.Context(), c, r.PathValue("user"), id)
+	switch {
+	case errors.Is(err, conversation.ErrUserReference):
+		s.api.Problem(w, r, http.StatusBadRequest, err.Error())
+		return
+	case errors.Is(err, conversation.ErrNoSuchConversation):
+		s.api.Problem(w, r, http.StatusNotFound, noSuchConversation)
+		return
+	case err != nil:
+		// The caller learns only to retry; the reason is for the log.
+		s.log.ErrorContext(r.Context(), "delete a conversation", "err", err)
+		s.api.Problem(w, r, http.StatusServiceUnavailable, "the conversation couldn't be deleted; retry")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // conversationSessionJSON is one session of a conversation as its user's
 // browser reads it: no summary or summary data, which stay the product's.
 type conversationSessionJSON struct {

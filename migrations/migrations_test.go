@@ -296,3 +296,44 @@ func TestAnAgentIsActiveOrDeletedAndItsStatusMigratesDownWithoutTraceAndUpActive
 		t.Errorf("an agent added before the status is %q, since it was added %v, %v; want active since it was added", status, sinceAdded, err)
 	}
 }
+
+// beforeSessionStatus is the last migration before sessions kept a status.
+const beforeSessionStatus = 36
+
+func TestASessionIsActiveOrDeletedAndItsStatusMigratesDownWithoutTraceAndUpActive(t *testing.T) {
+	ctx := context.Background()
+	pool := databaseWithAgent(t)
+	if err := addVersion(pool, workspace, 1); err != nil {
+		t.Fatalf("add version: %v", err)
+	}
+	pgtest.Exec(t, pool, "INSERT INTO users (id) VALUES ('"+keeperID+"')")
+	// Naming no status, as the release before starts a session.
+	pgtest.Exec(t, pool, "INSERT INTO sessions (id, workspace_id, user_id, agent_id, agent_version, request_id) VALUES ('"+keeperID+"', '"+workspace+"', '"+keeperID+"', '"+keeperID+"', 1, '"+keeperID+"')")
+	var status string
+	if err := pool.QueryRow(ctx, "SELECT status FROM sessions").Scan(&status); err != nil || status != "active" {
+		t.Errorf("a session started naming no status is %q, %v; want active", status, err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE sessions SET status = 'hidden'"); code(err) != "23514" {
+		t.Errorf("status hidden: err = %v, want a check violation", err)
+	}
+	db := stdlib.OpenDBFromPool(pool)
+	defer func() { _ = db.Close() }()
+	p, err := goose.NewProvider(goose.DialectPostgres, db, migrations.Files)
+	if err != nil {
+		t.Fatalf("read migrations: %v", err)
+	}
+	if _, err := p.DownTo(ctx, beforeSessionStatus); err != nil {
+		t.Fatalf("migrate down to before the status: %v", err)
+	}
+	var left int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM information_schema.columns WHERE table_name = 'sessions' AND column_name IN ('status', 'status_changed_at')").Scan(&left); err != nil || left != 0 {
+		t.Errorf("%d columns left after migrating down, %v; want none", left, err)
+	}
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatalf("migrate up: %v", err)
+	}
+	var sinceStarted bool
+	if err := pool.QueryRow(ctx, "SELECT status, status_changed_at = started_at FROM sessions").Scan(&status, &sinceStarted); err != nil || status != "active" || !sinceStarted {
+		t.Errorf("a session started before the status is %q, since it started %v, %v; want active since it started", status, sinceStarted, err)
+	}
+}

@@ -430,6 +430,9 @@ func (s *Service) prompt(ctx context.Context, session Session, r TurnRequest) (P
 			return Prompt{}, 0, "", fmt.Errorf("read what the session loaded: %w", err)
 		}
 	}
+	if items, session.CarriedSessions, err = s.leaveOutDeleted(ctx, session, items); err != nil {
+		return Prompt{}, 0, "", err
+	}
 	carried, err := s.carriedTranscript(ctx, session)
 	if err != nil {
 		return Prompt{}, 0, "", err

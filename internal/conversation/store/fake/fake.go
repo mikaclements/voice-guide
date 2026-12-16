@@ -83,7 +83,8 @@ func (f *Sessions) ForRequest(_ context.Context, workspace, user, requestID uuid
 
 // Start saves s unless its user already started a session with requestID, adding the reference
 // for s's user unless another start added it first, whose user the session is then for. A new
-// session ends its user's other live sessions with its agent, as End does.
+// session ends its user's other live sessions with its agent, as End does. A continue of a deleted
+// session is ErrContinuesUnknown.
 func (f *Sessions) Start(_ context.Context, s conversation.Session, requestID uuid.UUID, reference string) (conversation.Session, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -94,6 +95,9 @@ func (f *Sessions) Start(_ context.Context, s conversation.Session, requestID uu
 		} else {
 			f.users[ref] = s.User
 		}
+	}
+	if continued, ok := f.find(s.Workspace, s.Continues); ok && continued.user == s.User && f.byRequest[continued].Deleted {
+		return conversation.Session{}, false, conversation.ErrContinuesUnknown
 	}
 	key := request{s.Workspace, s.User, requestID}
 	if existing, ok := f.byRequest[key]; ok {
@@ -122,14 +126,14 @@ func (f *Sessions) Start(_ context.Context, s conversation.Session, requestID uu
 	return s, true, nil
 }
 
-// Unsummarized returns the IDs of the user's sessions with agent in the workspace that are live
-// or whose summary is pending, in the order they started.
+// Unsummarized returns the IDs of the user's sessions with agent in the workspace, not deleted,
+// that are live or whose summary is pending, in the order they started.
 func (f *Sessions) Unsummarized(_ context.Context, workspace, user, agent uuid.UUID) ([]uuid.UUID, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var ids []uuid.UUID
 	for _, s := range f.byRequest {
-		if s.Workspace == workspace && s.User == user && s.Agent == agent && (s.EndedAt.IsZero() || s.SummaryStatus == conversation.SummaryPending) {
+		if s.Workspace == workspace && s.User == user && s.Agent == agent && !s.Deleted && (s.EndedAt.IsZero() || s.SummaryStatus == conversation.SummaryPending) {
 			ids = append(ids, s.ID)
 		}
 	}
@@ -139,8 +143,8 @@ func (f *Sessions) Unsummarized(_ context.Context, workspace, user, agent uuid.U
 }
 
 // SummariesLeftOut returns the IDs of the user's sessions with agent in the workspace that started
-// before their conversation's newest session with a summary written, and every session of
-// conversationID, in the order they started.
+// before their conversation's newest session with a summary written, every session of
+// conversationID and every deleted session, in the order they started.
 func (f *Sessions) SummariesLeftOut(_ context.Context, workspace, user, agent, conversationID uuid.UUID) ([]uuid.UUID, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -152,7 +156,7 @@ func (f *Sessions) SummariesLeftOut(_ context.Context, workspace, user, agent, c
 	}
 	var ids []uuid.UUID
 	for _, s := range f.byRequest {
-		if s.Workspace == workspace && s.User == user && s.Agent == agent && (s.ConversationID == conversationID || s.ID.Compare(newestWritten[s.ConversationID]) < 0) {
+		if s.Workspace == workspace && s.User == user && s.Agent == agent && (s.Deleted || s.ConversationID == conversationID || s.ID.Compare(newestWritten[s.ConversationID]) < 0) {
 			ids = append(ids, s.ID)
 		}
 	}
@@ -183,15 +187,15 @@ func (f *Sessions) InWorkspace(_ context.Context, workspace, id uuid.UUID) (conv
 	return f.byRequest[key], true, nil
 }
 
-// ListForUser returns up to limit of the user's sessions in the workspace, newest first, those
-// started before the session before, or from the newest for the nil UUID, each without its
-// session context, as the database's store lists them.
+// ListForUser returns up to limit of the user's sessions in the workspace that aren't deleted,
+// newest first, those started before the session before, or from the newest for the nil UUID,
+// each without its session context, as the database's store lists them.
 func (f *Sessions) ListForUser(_ context.Context, workspace, user, before uuid.UUID, limit int) ([]conversation.Session, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var list []conversation.Session
 	for _, s := range f.byRequest {
-		if s.Workspace == workspace && s.User == user && (before == uuid.Nil() || s.ID.Compare(before) < 0) {
+		if s.Workspace == workspace && s.User == user && !s.Deleted && (before == uuid.Nil() || s.ID.Compare(before) < 0) {
 			s.SessionContext = nil
 			list = append(list, s)
 		}
@@ -240,6 +244,43 @@ func (f *Sessions) End(ctx context.Context, workspace, user, id uuid.UUID) (conv
 	f.byRequest[key] = s
 	f.summaries = append(f.summaries, s.ID)
 	return s, true, nil
+}
+
+// DeleteConversation marks every session of the user's conversation in the workspace deleted,
+// ending a live one with its summary settled none and nothing queued, or returns
+// conversation.ErrNoSuchConversation when the user has no conversation with that first session.
+func (f *Sessions) DeleteConversation(ctx context.Context, workspace, user, conversationID uuid.UUID) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if key, ok := f.find(workspace, conversationID); !ok || key.user != user || f.byRequest[key].ConversationID != conversationID {
+		return conversation.ErrNoSuchConversation
+	}
+	for k, s := range f.byRequest {
+		if s.Workspace == workspace && s.User == user && s.ConversationID == conversationID {
+			if s.EndedAt.IsZero() {
+				s.EndedAt, s.SummaryStatus = f.now(), conversation.SummaryNone
+			}
+			s.Deleted = true
+			f.byRequest[k] = s
+		}
+	}
+	return nil
+}
+
+// Deleted returns those of ids that are the user's deleted sessions in the workspace.
+func (f *Sessions) Deleted(_ context.Context, workspace, user uuid.UUID, ids []uuid.UUID) ([]uuid.UUID, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var deleted []uuid.UUID
+	for _, id := range ids {
+		if key, ok := f.find(workspace, id); ok && key.user == user && f.byRequest[key].Deleted {
+			deleted = append(deleted, id)
+		}
+	}
+	return deleted, nil
 }
 
 // QueuedSummaries returns the sessions whose summary job an end queued, in order.

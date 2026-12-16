@@ -28,7 +28,7 @@ INSERT INTO sessions (id, workspace_id, user_id, agent_id, agent_version, reques
 VALUES (@id, @workspace_id, @user_id, @agent_id, @agent_version, @request_id, @context_item_ids, @session_context, @voice, @speed, @carried_session_ids, @conversation_id, @continues_session_id)
 ON CONFLICT (workspace_id, user_id, request_id) DO NOTHING
 RETURNING id, workspace_id, user_id, agent_id, agent_version, context_item_ids, session_context, voice, speed, started_at, ended_at, summary_status, summary_data, carried_session_ids,
-          conversation_id, continues_session_id, NULL::uuid AS continued_by;
+          conversation_id, continues_session_id, NULL::uuid AS continued_by, status;
 
 -- The session that continued a session, read once a continue of it is refused.
 -- name: SessionContinuing :one
@@ -39,27 +39,34 @@ SELECT id FROM sessions WHERE workspace_id = @workspace_id AND continues_session
 -- name: LockStarts :exec
 SELECT pg_advisory_xact_lock(hashtextextended(concat(@workspace_id::uuid, @user_id::uuid, @agent_id::uuid), 0));
 
+-- Which of the user's sessions named were deleted: read by a continue once it holds the start lock,
+-- so a delete committed since it read the session to continue refuses it, and by each turn, so its
+-- prompt leaves out what it carried or loaded of a conversation deleted since.
+-- name: DeletedSessions :many
+SELECT id FROM sessions
+WHERE workspace_id = @workspace_id AND user_id = @user_id AND id = ANY(@ids::uuid[]) AND status = 'deleted';
+
 -- The sessions a new one ends: the user's others with its agent still live.
 -- name: OtherLiveSessions :many
 SELECT id FROM sessions
 WHERE workspace_id = @workspace_id AND user_id = @user_id AND agent_id = @agent_id AND ended_at IS NULL AND id <> @id;
 
 -- The sessions a new one carries: the user's with its agent still live, which it ends, or whose
--- summary is still coming, oldest first.
+-- summary is still coming, oldest first, never a deleted one.
 -- name: UnsummarizedSessions :many
 SELECT id FROM sessions
-WHERE workspace_id = @workspace_id AND user_id = @user_id AND agent_id = @agent_id
+WHERE workspace_id = @workspace_id AND user_id = @user_id AND agent_id = @agent_id AND status = 'active'
   AND (ended_at IS NULL OR summary_status = 'pending')
 ORDER BY id;
 
 -- The sessions whose summaries a start leaves out: in each of the user's conversations with the agent,
 -- those started before its newest session with a summary written, which covers them, and every
--- session of the conversation the start continues, whose turns it carries. ids are UUIDv7, so id
--- order is start order.
+-- session of the conversation the start continues, whose turns it carries, and every deleted session.
+-- ids are UUIDv7, so id order is start order.
 -- name: SummariesLeftOut :many
 SELECT s.id FROM sessions s
 WHERE s.workspace_id = @workspace_id AND s.user_id = @user_id AND s.agent_id = @agent_id
-  AND (s.conversation_id = @conversation_id OR EXISTS (
+  AND (s.status = 'deleted' OR s.conversation_id = @conversation_id OR EXISTS (
       SELECT 1 FROM sessions newer
       WHERE newer.workspace_id = s.workspace_id AND newer.user_id = s.user_id AND newer.conversation_id = s.conversation_id
         AND newer.id > s.id AND newer.summary_status = 'written'
@@ -70,31 +77,32 @@ ORDER BY s.id;
 -- continued once.
 -- name: SessionForRequest :one
 SELECT s.id, s.workspace_id, s.user_id, s.agent_id, s.agent_version, s.context_item_ids, s.session_context, s.voice, s.speed, s.started_at, s.ended_at, s.summary_status,
-       s.summary_data, s.carried_session_ids, s.conversation_id, s.continues_session_id, later.id AS continued_by
+       s.summary_data, s.carried_session_ids, s.conversation_id, s.continues_session_id, later.id AS continued_by, s.status
 FROM sessions s LEFT JOIN sessions later ON later.workspace_id = s.workspace_id AND later.continues_session_id = s.id
 WHERE s.workspace_id = @workspace_id AND s.user_id = @user_id AND s.request_id = @request_id;
 
 -- name: SessionByID :one
 SELECT s.id, s.workspace_id, s.user_id, s.agent_id, s.agent_version, s.context_item_ids, s.session_context, s.voice, s.speed, s.started_at, s.ended_at, s.summary_status,
-       s.summary_data, s.carried_session_ids, s.conversation_id, s.continues_session_id, later.id AS continued_by
+       s.summary_data, s.carried_session_ids, s.conversation_id, s.continues_session_id, later.id AS continued_by, s.status
 FROM sessions s LEFT JOIN sessions later ON later.workspace_id = s.workspace_id AND later.continues_session_id = s.id
 WHERE s.workspace_id = @workspace_id AND s.user_id = @user_id AND s.id = @id;
 
 -- A product's server names no user, so its reads find a session by its workspace alone.
 -- name: SessionInWorkspace :one
 SELECT s.id, s.workspace_id, s.user_id, s.agent_id, s.agent_version, s.context_item_ids, s.session_context, s.voice, s.speed, s.started_at, s.ended_at, s.summary_status,
-       s.summary_data, s.carried_session_ids, s.conversation_id, s.continues_session_id, later.id AS continued_by
+       s.summary_data, s.carried_session_ids, s.conversation_id, s.continues_session_id, later.id AS continued_by, s.status
 FROM sessions s LEFT JOIN sessions later ON later.workspace_id = s.workspace_id AND later.continues_session_id = s.id
 WHERE s.workspace_id = @workspace_id AND s.id = @id;
 
 -- A page of the user's sessions, newest first: ids are UUIDv7, so id order is start order, and
 -- @before, the last id of the page before, is where this one starts.
--- A list reads no session's documents, which may be long and which nothing listing them uses.
+-- A list reads no session's documents, which may be long and which nothing listing them uses, and
+-- leaves deleted sessions out.
 -- name: SessionsOfUser :many
 SELECT s.id, s.workspace_id, s.user_id, s.agent_id, s.agent_version, s.context_item_ids, '[]'::jsonb AS session_context, s.voice, s.speed, s.started_at, s.ended_at, s.summary_status,
-       s.summary_data, s.carried_session_ids, s.conversation_id, s.continues_session_id, later.id AS continued_by
+       s.summary_data, s.carried_session_ids, s.conversation_id, s.continues_session_id, later.id AS continued_by, s.status
 FROM sessions s LEFT JOIN sessions later ON later.workspace_id = s.workspace_id AND later.continues_session_id = s.id
-WHERE s.workspace_id = @workspace_id AND s.user_id = @user_id AND s.id < @before
+WHERE s.workspace_id = @workspace_id AND s.user_id = @user_id AND s.id < @before AND s.status = 'active'
 ORDER BY s.id DESC
 LIMIT @page_size;
 
@@ -132,6 +140,24 @@ WITH ended AS (
     FROM summaries JOIN webhooks ON webhooks.workspace_id = summaries.workspace_id AND webhooks.stopped_at IS NULL
 )
 SELECT count(*) FROM ended;
+
+-- A conversation is found by its ID, its first session's, among the user's in the workspace.
+-- name: ConversationAgent :one
+SELECT agent_id FROM sessions
+WHERE workspace_id = @workspace_id AND user_id = @user_id AND id = @conversation_id AND conversation_id = @conversation_id;
+
+-- Deleting marks every session of the conversation deleted, a repeat keeping when that happened, and
+-- ends a live one as EndSession does, but with no summary to come and so no job queued: the
+-- conversation is summarized and delivered to no one. It runs once the delete holds the start lock,
+-- so a session a start saved meanwhile is deleted too, and reads the clock after that wait, so it
+-- never ends a session before it began.
+-- name: DeleteConversation :exec
+UPDATE sessions
+SET status = 'deleted',
+    status_changed_at = CASE WHEN status = 'deleted' THEN status_changed_at ELSE statement_timestamp() END,
+    ended_at = coalesce(ended_at, statement_timestamp()),
+    summary_status = CASE WHEN ended_at IS NULL THEN 'none' ELSE summary_status END
+WHERE workspace_id = @workspace_id AND user_id = @user_id AND conversation_id = @conversation_id;
 
 -- A session not active for the idle time ends. This sweep, run by every instance, finds its rows by
 -- one condition across workspaces, as the system's own sweeps do, ending each workspace's idle

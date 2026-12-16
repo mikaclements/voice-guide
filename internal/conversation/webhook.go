@@ -304,13 +304,13 @@ func (d *Deliveries) Deliver(ctx context.Context, workspace, user uuid.UUID, arg
 
 // body builds the delivery's body from the session as saved now, and says
 // whether there is a session to deliver: none for a session not found or not
-// ended, which no end queued.
+// ended, which no end queued, nor for one whose conversation was deleted.
 func (d *Deliveries) body(ctx context.Context, workspace, user uuid.UUID, args DeliveryArgs) ([]byte, bool, error) {
 	session, found, err := d.sessions.ByID(ctx, workspace, user, args.Session)
 	switch {
 	case err != nil:
 		return nil, false, fmt.Errorf("read the session: %w", err)
-	case !found || !session.Ended():
+	case !found || !session.Ended() || session.Deleted:
 		return nil, false, nil
 	}
 	reference, found, err := d.sessions.Reference(ctx, workspace, user)

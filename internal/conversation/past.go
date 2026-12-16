@@ -76,8 +76,8 @@ func (s *Service) PastSessions(ctx context.Context, c access.Caller, reference s
 
 // PastSession returns one session of the product's workspace with its
 // turns, as the user heard them, oldest first: the whole session, however
-// long, unlike a delivery. A session of another workspace is
-// ErrNoSuchSession, as one that doesn't exist.
+// long, unlike a delivery. A session of another workspace, or one whose
+// conversation was deleted, is ErrNoSuchSession, as one that doesn't exist.
 func (s *Service) PastSession(ctx context.Context, c access.Caller, id uuid.UUID) (PastSession, []Turn, error) {
 	if !c.Product {
 		return PastSession{}, nil, ErrNoSuchSession
@@ -86,7 +86,7 @@ func (s *Service) PastSession(ctx context.Context, c access.Caller, id uuid.UUID
 	switch {
 	case err != nil:
 		return PastSession{}, nil, fmt.Errorf("read the session: %w", err)
-	case !found:
+	case !found, session.Deleted:
 		return PastSession{}, nil, ErrNoSuchSession
 	}
 	reference, found, err := s.sessions.Reference(ctx, c.Workspace, session.User)

@@ -43,6 +43,28 @@ func TestATurnInASessionEndedElsewhereIsRefusedAndEndsTheConnection(t *testing.T
 	}
 }
 
+// A delete ends the live session as an end by the product's server does, and the connection learns
+// of it the same way.
+func TestATurnAfterTheConversationIsDeletedIsRefusedAsEndedAndSoIsANewConnection(t *testing.T) {
+	h := newTurnHarness(t, &modelfake.Model{Pieces: replyPieces}, ttsfake.TextToSpeech{PacketsPerWord: packetsPerWord})
+	c := h.connect(t)
+	if err := h.conv.DeleteConversation(context.Background(), product, "aiko-42", h.session); err != nil {
+		t.Fatalf("DeleteConversation: %v", err)
+	}
+	c.Say(turnMessage(uuid.NewV7(), "Where should we start?"))
+	if m := next(t, c); m.Type != "refused" || m.Reason != "ended" {
+		t.Errorf("got %+v, want the turn refused as the session ended", m)
+	}
+	select {
+	case <-c.Done():
+	case <-time.After(wait):
+		t.Fatalf("the connection is still open %s after its turn was refused as ended", wait)
+	}
+	if _, _, err := h.svc.Connect(context.Background(), h.caller, h.session, "offer"); !errors.Is(err, conversation.ErrSessionEnded) {
+		t.Errorf("Connect = %v; want ErrSessionEnded", err)
+	}
+}
+
 func TestAnEndedSessionGetsNoAudioConnection(t *testing.T) {
 	h := newTurnHarness(t, &modelfake.Model{Pieces: replyPieces}, ttsfake.TextToSpeech{})
 	if _, err := h.conv.EndSession(context.Background(), h.caller, h.session); err != nil {

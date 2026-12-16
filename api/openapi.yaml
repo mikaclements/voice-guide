@@ -267,7 +267,7 @@ paths:
                     title: Not Found
                     status: 404
                 continuesUnknown:
-                  summary: A session to continue that isn't the user's in the workspace
+                  summary: A session to continue that isn't the user's in the workspace, or whose conversation was deleted
                   value:
                     type: /v1/problems/continues-unknown
                     title: Unknown session to continue
@@ -342,7 +342,7 @@ paths:
       tags: [Sessions]
       summary: Read a session with its turns
       description: |
-        One session of the product's workspace, with every turn as the user heard it. A session still live holds the turns finished so far. The reply's length isn't capped. Another workspace's session is `404`.
+        One session of the product's workspace, with every turn as the user heard it. A session still live holds the turns finished so far. The reply's length isn't capped. Another workspace's session, or one whose conversation was deleted, is `404`.
       security:
         - productKey: [run_sessions]
       responses:
@@ -449,7 +449,7 @@ paths:
       tags: [Sessions]
       summary: List a user's sessions
       description: |
-        A page of the user's sessions, newest first, without their turns. A user the product never started a session for has an empty list. For the next page, send `before` with the last session's ID; a page shorter than `limit` is the last.
+        A page of the user's sessions, newest first, without their turns, leaving out those whose conversation was deleted. A user the product never started a session for has an empty list. For the next page, send `before` with the last session's ID; a page shorter than `limit` is the last.
       security:
         - productKey: [run_sessions]
       parameters:
@@ -494,6 +494,43 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/ServerError"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+
+  /v1/users/{user}/conversations/{id}:
+    delete:
+      operationId: deleteConversation
+      tags: [Sessions]
+      summary: Delete one of a user's conversations
+      description: |
+        Marks every session of the conversation deleted, removing nothing. From then on the user's sessions list leaves them out, reading one is `404`, continuing any of them is `404` of type `/v1/problems/continues-unknown`, and no later session carries its turns or loads its summaries; a summary not yet written is never written, and a delivery not yet posted is never posted, though one being posted as the delete lands may still arrive. A live session of it ends, with no summary to come: its turn in flight finishes and is saved, and its next turn or audio connection is refused as ended. A conversation deleted already answers `204` again, changing nothing, so a retry after a lost answer is safe.
+      security:
+        - productKey: [run_sessions]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          description: The product's own reference for the user, as sent at the start, percent-encoded as one path segment. One a start would refuse is `400`.
+          schema:
+            type: string
+        - name: id
+          in: path
+          required: true
+          description: The conversation's ID, its first session's, which each of its sessions holds as `conversation`. A later session's ID is `404`, as one that doesn't exist.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: The conversation is deleted.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "503":
           $ref: "#/components/responses/Unavailable"
 
