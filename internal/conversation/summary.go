@@ -322,7 +322,7 @@ func record(documents []SessionContextBlock, earlier, turns []Turn) string {
 // and returns the note for the turn after.
 func transcribe(b *strings.Builder, t Turn, note string) string {
 	// The opening's cue is no one's words: the agent's greeting comes first.
-	if said := userMessage(t, note, markers(t.ScreenInput)); !t.Opening && strings.TrimSpace(said) != "" {
+	if said := userMessage(t, note, markers(t.ScreenInput), ""); !t.Opening && strings.TrimSpace(said) != "" {
 		b.WriteString("User: " + said + "\n\n")
 	}
 	reply := agentMessage(t)

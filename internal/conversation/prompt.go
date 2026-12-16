@@ -40,6 +40,12 @@ const interruptedSilentNote = "(The user interrupted you before you said anythin
 // turns after it.
 const openingCue = "(The user has just joined and hasn't said anything yet. Open the conversation as your instructions say.)"
 
+// continuedOpeningCue is the opening's cue in a session that continues a
+// conversation. The conversation so far is in the instructions, but told the
+// user had just joined, the model greeted them as new; told they came back to
+// continue, it picks up where the conversation stopped.
+const continuedOpeningCue = "(The user has come back to continue your conversation above and hasn't said anything yet. Open by picking it up where it stopped, as your instructions say.)"
+
 // screenChanged stands in a saved turn's message for each screen input block
 // it carried, in place of the content. The line is the same bytes every turn,
 // so a board that changes every turn never changes the conversation before it,
@@ -88,15 +94,22 @@ type Message struct {
 // persona, what the session was given about the user in the order recorded,
 // and the turns saved before it. It depends on nothing but its arguments, so
 // every instance builds the same bytes for the same session.
-func buildPrompt(persona string, sessionContext []SessionContextBlock, userContext []usercontext.Item, saved []Turn, next Turn) Prompt {
+//
+// continued says the session continues a conversation, which the opening's
+// cue tells the model.
+func buildPrompt(persona string, sessionContext []SessionContextBlock, userContext []usercontext.Item, saved []Turn, next Turn, continued bool) Prompt {
 	p := Prompt{StableLayers: []string{persona}, Conversation: make([]Message, 0, 2*len(saved))}
 	if about := aboutTheUser(sessionContext, userContext); about != "" {
 		p.StableLayers = append(p.StableLayers, about)
 	}
+	cue := openingCue
+	if continued {
+		cue = continuedOpeningCue
+	}
 	note := ""
 	var screen []ScreenInputBlock
 	for _, t := range saved {
-		p.Conversation = append(p.Conversation, Message{Role: RoleUser, Text: userMessage(t, note, markers(t.ScreenInput))})
+		p.Conversation = append(p.Conversation, Message{Role: RoleUser, Text: userMessage(t, note, markers(t.ScreenInput), cue)})
 		screen = newest(screen, t.ScreenInput)
 		reply := agentMessage(t)
 		if reply != "" { // a lost or cut turn may have none, and an empty message tells the model nothing
@@ -104,9 +117,9 @@ func buildPrompt(persona string, sessionContext []SessionContextBlock, userConte
 		}
 		note = noteAfter(t, reply)
 	}
-	p.NewWords = userMessage(next, note, whole(newest(screen, next.ScreenInput)))
-	p.NewWordsSaved = userMessage(next, note, markers(next.ScreenInput))
-	p.NewWordsOwn = userMessage(next, note, whole(next.ScreenInput))
+	p.NewWords = userMessage(next, note, whole(newest(screen, next.ScreenInput)), cue)
+	p.NewWordsSaved = userMessage(next, note, markers(next.ScreenInput), cue)
+	p.NewWordsOwn = userMessage(next, note, whole(next.ScreenInput), cue)
 	return p
 }
 
@@ -239,12 +252,12 @@ func carriedTranscript(intro string, turns []Turn, limit int) (string, error) {
 
 // userMessage renders what the user sent in a turn: the note that they cut
 // the reply before it short, if any, then the screen input as rendered, so
-// the words read as being about it, then the words, or the cue for the
-// agent's opening.
-func userMessage(t Turn, note string, screen []string) string {
+// the words read as being about it, then the words, or cue for the agent's
+// opening.
+func userMessage(t Turn, note string, screen []string, cue string) string {
 	words := t.Words
 	if t.Opening {
-		words = openingCue
+		words = cue
 	}
 	parts := make([]string, 0, len(screen)+2)
 	if note != "" {

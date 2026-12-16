@@ -5,6 +5,9 @@ import "time"
 // OpeningCue is what the model is sent in the user's place when the agent opens a session.
 const OpeningCue = openingCue
 
+// ContinuedOpeningCue is the opening's cue in a session that continues a conversation.
+const ContinuedOpeningCue = continuedOpeningCue
+
 // ContinuedIntro is the fixed line before the turns of the conversation a session continues.
 const ContinuedIntro = continuedIntro
 
