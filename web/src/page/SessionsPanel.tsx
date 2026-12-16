@@ -1,10 +1,10 @@
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { ProblemError } from "../client/api.ts";
-import { readHidden, saveHidden } from "./hidden.ts";
 import {
   type Agent,
   contextFor,
   type Document,
+  deleteConversation,
   listSessions,
   listVoices,
   type PastSession,
@@ -57,14 +57,6 @@ export function conversations(sessions: PastSession[]): PastSession[][] {
     else by.set(s.conversation, [s]);
   }
   return [...by.values()];
-}
-
-// The listed sessions less those of the hidden conversations, and how many listed conversations
-// are hidden.
-export function unhidden(sessions: PastSession[], hidden: string[]) {
-  const kept = sessions.filter((s) => !hidden.includes(s.conversation));
-  const gone = new Set(sessions.map((s) => s.conversation).filter((c) => hidden.includes(c)));
-  return { kept, count: gone.size };
 }
 
 // Who a past session was with: the agent's name as listed now, or, for an agent no longer listed,
@@ -360,8 +352,9 @@ type PastSessionsProps = {
   // What listing the sessions failed with.
   error: string;
   refresh(): void;
-  // How many listed conversations are hidden, which a press shows again.
-  hiddenCount: number;
+  // The conversation whose Delete waits for its confirm, by its ID, and whether a delete is on its way.
+  confirming: string;
+  deleting: boolean;
   // Whether a start is on its way or the session on the page holds the controls, so Continue waits.
   busy: boolean;
   // Whether a conversation with the agent can be continued: only an agent still listed.
@@ -371,38 +364,31 @@ type PastSessionsProps = {
 
 type PastOn = {
   continue(newest: PastSession): void;
-  hide(conversation: string): void;
-  unhide(): void;
+  delete(conversation: string): void;
+  confirmDelete(): void;
+  cancelDelete(): void;
 };
 
 // The placeholder user's conversations, each once by its newest session, newest first: for each, the
 // agent, when that session started and how long it ran, how many sessions the conversation holds when
 // more than one, a badge while it is live or its summary isn't written, and the conversation's newest
-// written summary's first lines, which a press opens whole, and beside each, Continue and Hide.
+// written summary's first lines, which a press opens whole, and beside each, Continue and Delete.
 export function PastSessions(props: PastSessionsProps) {
-  const { sessions, agentName, loading, error, refresh, hiddenCount, busy, continuable, on } =
+  const { sessions, agentName, loading, error, refresh, confirming, deleting, busy, continuable } =
     props;
+  const { on } = props;
   return (
     <section className="past-sessions card" aria-labelledby="past-sessions">
       <div className="card-head">
         <h2 id="past-sessions">Past sessions</h2>
         <div className="card-actions">
-          {hiddenCount > 0 && (
-            <button type="button" className="quiet" onClick={on.unhide}>
-              Show {hiddenCount} hidden
-            </button>
-          )}
           <button type="button" className="quiet" onClick={refresh} disabled={loading}>
             Refresh
           </button>
         </div>
       </div>
       {error && <p className="error">{error}</p>}
-      {!error && !loading && !sessions.length && (
-        <p className="hint">
-          {hiddenCount ? "Every past session is hidden." : "No past sessions yet."}
-        </p>
-      )}
+      {!error && !loading && !sessions.length && <p className="hint">No past sessions yet.</p>}
       {sessions.length > 0 && (
         <ul className="past-list">
           {conversations(sessions).map((c) => (
@@ -410,8 +396,10 @@ export function PastSessions(props: PastSessionsProps) {
               <PastActions
                 conversation={c}
                 continuable={continuable(c[0].agent_id)}
-                {...{ busy, on }}
+                confirming={confirming === c[0].conversation}
+                {...{ busy, deleting, on }}
               />
+              {confirming === c[0].conversation && <ConfirmDelete deleting={deleting} on={on} />}
             </Past>
           ))}
         </ul>
@@ -421,15 +409,16 @@ export function PastSessions(props: PastSessionsProps) {
 }
 
 // A conversation's presses: Continue, while its agent is listed, starts the start form with the
-// agent and the conversation picked; Hide takes the conversation out of the list in this browser
-// only, so its title says voice keeps it.
+// agent and the conversation picked; Delete asks first, beneath.
 export function PastActions(props: {
   conversation: PastSession[];
   continuable: boolean;
   busy: boolean;
+  confirming: boolean;
+  deleting: boolean;
   on: PastOn;
 }) {
-  const { conversation: c, continuable, busy, on } = props;
+  const { conversation: c, continuable, busy, confirming, deleting, on } = props;
   return (
     <div className="past-actions">
       {continuable && (
@@ -440,11 +429,42 @@ export function PastActions(props: {
       <button
         type="button"
         className="quiet"
-        title="Hides it in this browser; voice keeps it"
-        onClick={() => on.hide(c[0].conversation)}
+        onClick={() => on.delete(c[0].conversation)}
+        disabled={confirming || deleting}
       >
-        Hide
+        Delete
       </button>
+    </div>
+  );
+}
+
+// Delete's confirm, in the page rather than window.confirm, which holds the whole page until
+// answered. Keep it takes the focus as it opens, which also scrolls the confirm into view, so Enter
+// keeps the conversation.
+function ConfirmDelete(props: { deleting: boolean; on: PastOn }) {
+  const keep = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    keep.current?.focus();
+  }, []);
+  return (
+    <div className="confirm" role="alertdialog" aria-label="Delete this conversation">
+      <p>
+        Delete this conversation? It's gone from every browser, and a session still running in it
+        ends. voice-guide keeps its record.
+      </p>
+      <div className="row">
+        <button
+          type="button"
+          className="danger"
+          onClick={props.on.confirmDelete}
+          disabled={props.deleting}
+        >
+          Delete conversation
+        </button>
+        <button type="button" ref={keep} onClick={props.on.cancelDelete} disabled={props.deleting}>
+          Keep it
+        </button>
+      </div>
     </div>
   );
 }
@@ -477,22 +497,27 @@ function Past(props: { conversation: PastSession[]; agent: string; children: Rea
   const summary = written?.summary?.trim();
   return (
     <li className={open ? "past open" : "past"}>
-      {summary ? (
-        <button
-          type="button"
-          className="past-head"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-        >
-          {head}
-        </button>
-      ) : (
-        <div className="past-head">{head}</div>
-      )}
+      <button
+        type="button"
+        className="past-head"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        {head}
+      </button>
       {summary && <div className="summary">{summary}</div>}
+      {!summary && open && <div className="summary">{noSummary(s)}</div>}
       {children}
     </li>
   );
+}
+
+// Why a conversation shows no summary, from its newest session, said when its row is pressed.
+export function noSummary(newest: PastSession): string {
+  if (!newest.ended_at) return "Live: its summary comes once it ends.";
+  if (newest.summary_status === "pending")
+    return "Its summary is being written; press Refresh in a few seconds.";
+  return "No summary: the agent asks for none, nothing was said, or writing it failed.";
 }
 
 // The sessions panel: it loads the voices, the documents the chosen agent asks for and the past
@@ -531,8 +556,10 @@ export function SessionsPanel(props: {
   const [listError, setListError] = useState("");
   // The conversation picked to continue, by its ID, so a list read again has its newest session.
   const [conversation, setConversation] = useState("");
-  // The conversations hidden from the list, read once from this browser.
-  const [hidden, setHidden] = useState(readHidden);
+  // The conversation whose Delete waits for its confirm, and whether its delete is on its way.
+  const [confirming, setConfirming] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   // The agent whose documents are in, so a Continue pressed on a past conversation sends the start
   // form only once its agent's documents are, as a press of the form's own Continue would.
   const [documentsFor, setDocumentsFor] = useState("");
@@ -589,8 +616,7 @@ export function SessionsPanel(props: {
     setContinuePressed(false);
     document.querySelector<HTMLFormElement>(`#${startFormId}`)?.requestSubmit();
   }, [continuePressed, documentsFor, agentId]);
-  const { kept, count } = unhidden(sessions, hidden);
-  const { offered, continues, continuing } = pressFor(kept, agentId, conversation);
+  const { offered, continues, continuing } = pressFor(sessions, agentId, conversation);
   const preview = () => {
     const { voice: v, speed: n } = startOptions(voice, speed, []);
     setPreviewing(true);
@@ -608,9 +634,19 @@ export function SessionsPanel(props: {
       .catch((e: unknown) => setPreviewError(message(e)))
       .finally(() => setPreviewing(false));
   };
-  const hide = (ids: string[]) => {
-    setHidden(ids);
-    saveHidden(ids);
+  // The list is read again whether the delete went or not, so it shows what voice holds.
+  const confirmDelete = () => {
+    setDeleting(true);
+    setDeleteError("");
+    deleteConversation(confirming)
+      .then(
+        () => setConfirming(""),
+        (e: unknown) => setDeleteError(`The conversation couldn't be deleted: ${message(e)}`),
+      )
+      .finally(() => {
+        setDeleting(false);
+        refresh();
+      });
   };
 
   return (
@@ -650,10 +686,8 @@ export function SessionsPanel(props: {
           }}
         />
         <PastSessions
-          {...{ loading, refresh, busy }}
-          sessions={kept}
-          error={listError}
-          hiddenCount={count}
+          {...{ sessions, loading, refresh, busy, confirming, deleting }}
+          error={[deleteError, listError].filter(Boolean).join("\n")}
           agentName={(s) => agentNameOf(agents, s)}
           continuable={(id) => agents.some((a) => a.id === id)}
           on={{
@@ -662,9 +696,12 @@ export function SessionsPanel(props: {
               setConversation(newest.conversation);
               setContinuePressed(true);
             },
-            hide: (c) => hide([...hidden, c]),
-            // Every ID goes, those no longer listed too, so the stored list never only grows.
-            unhide: () => hide([]),
+            delete: (c) => {
+              setDeleteError("");
+              setConfirming(c);
+            },
+            confirmDelete,
+            cancelDelete: () => setConfirming(""),
           }}
         />
       </div>

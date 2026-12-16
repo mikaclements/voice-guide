@@ -11,6 +11,7 @@ import {
 import { kokoroAddresses, previewRoute } from "./preview.ts";
 import { seedFile } from "./seed.ts";
 import {
+  deleteRoute,
   documentsFor,
   overrides,
   type Sessions,
@@ -113,7 +114,7 @@ export function devProduct(): Plugin {
   };
 }
 
-// The product's routes, mounted at /product: GET /agents, POST /preview, and POST /start with the agent and the
+// The product's routes, mounted at /product: GET /agents, POST /preview, POST /delete-conversation, and POST /start with the agent and the
 // request ID, which voice repeats as the same session. Voice's answers pass through as they are, so
 // the page reads its problems as it reads voice's own.
 export function productRoutes(product: Product) {
@@ -173,6 +174,7 @@ export function productRoutes(product: Product) {
         return await pass(await call("/v1/agents"), to);
       }
       if (await sessionRoutes(sessions, req, to)) return;
+      if (await deleteRoute(sessions, req, to)) return;
       if (await previewRoute(previews, req, to)) return;
       if (req.url === "/start" && req.method === "POST") {
         const refusal = fromElsewhere(req, hosts);

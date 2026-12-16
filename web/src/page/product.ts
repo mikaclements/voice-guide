@@ -88,6 +88,20 @@ export async function previewVoice(
   return res.blob();
 }
 
+// Deletes one of the user's conversations, named by its ID, through the product's server; voice
+// keeps its rows and shows it to no one.
+export async function deleteConversation(
+  conversation: string,
+  fetcher: typeof fetch = fetch,
+): Promise<void> {
+  const res = await fetcher("/product/delete-conversation", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ conversation }),
+  });
+  if (!res.ok) throw await problemFrom(res);
+}
+
 // The voices a session may speak in.
 export async function listVoices(fetcher: typeof fetch = fetch): Promise<string[]> {
   return (await product<{ voices: string[] }>(fetcher, "/product/voices")).voices;

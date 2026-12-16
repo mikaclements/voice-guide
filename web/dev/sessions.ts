@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { fromAnotherHost, hostRefused } from "./agent-files.ts";
+import { fromAnotherHost, fromElsewhere, hostRefused, readJSON } from "./agent-files.ts";
 import type { Incoming } from "./product-server.ts";
 import { seedFile } from "./seed.ts";
 
@@ -112,6 +112,27 @@ export async function documentsFor(
 // The placeholder user's reference, which a start names the user by.
 export async function userReference(s: Sessions): Promise<string> {
   return (await readFile(seedFile(s.user, s.local, "reference.txt"), "utf8")).trim();
+}
+
+// POST /delete-conversation with the conversation's ID: voice deletes it for the placeholder user,
+// named as the list names them, and its answer passes through. A write, so the other-site check
+// applies, as on the start.
+export async function deleteRoute(s: Sessions, req: Incoming, to: Reply): Promise<boolean> {
+  if (req.url !== "/delete-conversation" || req.method !== "POST") return false;
+  const refusal = fromElsewhere(req, s.hosts);
+  if (refusal) {
+    s.fail(to, ...refusal);
+    return true;
+  }
+  const asked = await readJSON(req, 1024, false).catch(() => undefined);
+  const id = asked?.conversation;
+  if (typeof id !== "string" || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) {
+    s.fail(to, 400, "the body must be a small JSON object with the conversation's ID");
+    return true;
+  }
+  const user = encodeURIComponent(await userReference(s));
+  await s.pass(await s.call(`/v1/users/${user}/conversations/${id}`, { method: "DELETE" }), to);
+  return true;
 }
 
 // The routes the sessions panel uses besides the start: GET /voices, GET /sessions and GET
