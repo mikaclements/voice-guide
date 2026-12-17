@@ -1,0 +1,15 @@
+{
+  "turns": [
+    "I led the rebuild of shipment tracking at Harbourline: status updates moved from nightly batch files to an event stream.",
+    "The hardest part was keeping the read model consistent when events arrived out of order.",
+    "We gave every event a version per shipment and dropped any older than the one already applied.",
+    "Support tickets about wrong statuses fell by about two thirds in the first quarter."
+  ],
+  "filler": ["docs/reference/architecture.md", "docs/reference/contributing.md", "ARCHITECTURE.md"],
+  "carried_chars": 250000,
+  "sizes": [
+    { "name": "small", "agent_chars": 0, "continues": false },
+    { "name": "large", "agent_chars": 260000, "continues": false },
+    { "name": "carried", "agent_chars": 260000, "continues": true }
+  ]
+}

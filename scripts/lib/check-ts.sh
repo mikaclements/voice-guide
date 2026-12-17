@@ -12,4 +12,5 @@ node_modules/.bin/biome ci .
 npm run --silent typecheck --workspaces
 npm test --silent --workspaces
 node --test examples/job-board/*.test.mjs
+node --test .claude/skills/measure/*.test.mts
 npm run --silent build --workspace web >/dev/null
