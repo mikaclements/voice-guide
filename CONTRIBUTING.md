@@ -1,18 +1,12 @@
 # Contributing
 
-How voice-guide is built, in plain words. Setting up, the commands and where things are come first. The rules follow, in numbered sections. [docs/reference/contributing.md](docs/reference/contributing.md) has the same numbered sections in more detail, with the reasoning behind each engineering decision, and it wins where the two differ.
+How voice-guide is built: setup, commands and layout first, then the rules in numbered sections. [docs/reference/contributing.md](docs/reference/contributing.md) has the same sections in full, with the engineering decisions behind them, and wins where the two differ.
 
 <a id="setup"></a>
 ### Set up for development
 
-1. Install:
-   - Go (the version in `go.mod`);
-   - [golangci-lint](https://golangci-lint.run) (the version in `.golangci-lint-version`);
-   - Node with npm (the version in `.node-version`);
-   - [sqlc](https://sqlc.dev) (the version in `.sqlc-version`: `go install github.com/sqlc-dev/sqlc/cmd/sqlc@v$(cat .sqlc-version)`);
-   - [uv](https://docs.astral.sh/uv/), which installs the Python the speech-to-text service pins;
-   - Docker, Python 3 and OpenSSL.
-2. Clone the repository, turn on the shared git hooks, and run every check CI runs, including the tests against PostgreSQL:
+1. Install Go, [golangci-lint](https://golangci-lint.run), Node with npm, [sqlc](https://sqlc.dev), [uv](https://docs.astral.sh/uv/) (which installs the Python the speech-to-text service pins), Docker, Python 3 and OpenSSL. Versions are in `go.mod`, `.golangci-lint-version`, `.node-version` and `.sqlc-version`; sqlc installs with `go install github.com/sqlc-dev/sqlc/cmd/sqlc@v$(cat .sqlc-version)`.
+2. Clone, turn on the shared git hooks, and run every check CI runs, the PostgreSQL tests included:
 
    ```sh
    git clone https://github.com/mikaclements/voice-guide.git
@@ -27,49 +21,50 @@ How voice-guide is built, in plain words. Setting up, the commands and where thi
 
 | Command | What it does |
 |---|---|
-| `scripts/check.sh` | Every check CI runs: formatting, docs, lint with module boundaries, dead code, generated code, Go tests with the race detector and the database, TypeScript, Python |
-| `scripts/format.sh` | Formats every Go, TypeScript, JSON and Python file (`--check` only reports) |
-| `scripts/up.sh` | Starts everything in Docker, needing nothing else installed: the database, speech-to-text, Kokoro, the model service (Claude API or `MODEL_PROVIDER=fake`), voice and the test page at http://127.0.0.1:5173, on a database of its own (`voice_app`). Makes `.env` if missing and asks for a missing key, as `scripts/run.sh` does. Ctrl-C stops it; `scripts/up.sh down` removes the containers and keeps the data |
-| `scripts/run.sh` | Starts everything with the settings in `.env`: the database, speech-to-text, Kokoro (on the Mac's GPU with `KOKORO=mlx`), the model service, the test page at http://127.0.0.1:5173 and voice. The first run saves the key and settings given in the shell into `.env`, and asks for a missing key. Ctrl-C stops it |
-| `scripts/kokoro-mlx.sh` | Runs Kokoro on the Mac's GPU through Apple's MLX at http://127.0.0.1:8882; `scripts/run.sh` starts it with `KOKORO=mlx`. Needs Apple silicon and uv; installs pinned packages and the model (about 0.9 GB) under `~/Library/Caches/voice-guide/`; delete that folder to remove it |
-| `scripts/web.sh` | Serves the test page at http://127.0.0.1:5173 on its own, as `scripts/run.sh` does, to restart the page alone (start it first). It plays the product's server, starting each session with the development product key and the placeholder user's resume, and publishing the agent files its Agents tab makes and edits in `seed/local/agents/` |
-| `scripts/demo.sh` | Serves the test embedding at http://127.0.0.1:5190 ([Try it embedded](README.md#embedded)) |
-| `scripts/publish.sh` | Publishes changed files in `agents/` as new versions; `VOICE_AGENTS_DIR` names another folder, and `VOICE_WORKSPACE_ID` another workspace, for a product's own agents |
-| `scripts/build-client.sh` | Builds the drop-in client into `web/dist-client/` when its sources changed; voice serves the new build from the next load |
-| `scripts/sqlc.sh generate` | Regenerates the Go code for the queries after a query or a migration changes (`diff` checks it is current) |
-| `scripts/migrate.sh` | Applies migrations the database in `.env` hasn't run, without restarting |
-| `scripts/product-key.sh create [--permissions run_sessions,publish_agents]\|list\|revoke ID` | The workspace's product keys. `create` prints a new key, the only time it's shown, since only its hash is kept; it may run sessions unless `--permissions` names others, and its permissions never change |
-| `scripts/webhook.sh set URL\|rotate\|show` | The workspace's webhook. `set` prints the signing secret the first time, the only time it's shown; `rotate` replaces it |
-| `scripts/workspace.sh create NAME` | A new workspace besides the seeded one, so each product has its own agents, keys and webhook. Prints its ID and its first product key, the only time the key is shown; the other scripts take the workspace in `VOICE_WORKSPACE_ID` |
+| `scripts/check.sh` | Every check CI runs, with the race detector and the database tests |
+| `scripts/format.sh` | Formats every Go, TypeScript, JSON and Python file, or those named; `--check` only reports |
+| `scripts/up.sh` | Runs all of voice-guide in Docker, nothing else needed, with the test page at http://127.0.0.1:5173 and a database of its own (`voice_app`); the model on the Claude API or `MODEL_PROVIDER=fake`. Makes `.env` if missing and asks for a missing key. Ctrl-C stops it; `scripts/up.sh down` removes the containers, keeping the data |
+| `scripts/run.sh` | Runs voice-guide from this checkout for development, with the settings in `.env` and the test page at http://127.0.0.1:5173; Kokoro on the Mac's GPU with `KOKORO=mlx`. The first run saves settings given in the shell to `.env` and asks for a missing key. Ctrl-C stops it |
+| `scripts/kokoro-mlx.sh` | Kokoro on the Mac's GPU through Apple's MLX, at http://127.0.0.1:8882; `scripts/run.sh` starts it with `KOKORO=mlx`. Needs Apple silicon and uv; installs about 0.9 GB under `~/Library/Caches/voice-guide/`, removed by deleting that folder |
+| `scripts/web.sh` | Serves the test page alone, to restart it; started before `scripts/run.sh`, it keeps port 5173. It plays the product's server: starts sessions with the development product key for the placeholder user, and publishes the agent files its Agents tab writes to `seed/local/agents/` |
+| `scripts/demo.sh` | Serves the test embedding at http://127.0.0.1:5190 ([Try it embedded](README.md#embedded)), beside `scripts/run.sh` |
+| `scripts/publish.sh` | Publishes changed files in `agents/` as new versions; `VOICE_AGENTS_DIR` and `VOICE_WORKSPACE_ID` name another folder and workspace |
+| `scripts/build-client.sh` | Builds the drop-in client into `web/dist-client/` when its sources changed; voice serves the new build at the next load |
+| `scripts/sqlc.sh generate` | Regenerates the query code after a query or migration changes; `diff` checks it is current |
+| `scripts/migrate.sh` | Applies new migrations to the database in `.env`, without a restart |
+| `scripts/product-key.sh create [--permissions run_sessions,publish_agents]\|list\|revoke ID` | The workspace's product keys. `create` shows a new key once, since only its hash is kept; it may run sessions unless `--permissions` names others, and its permissions never change |
+| `scripts/webhook.sh set URL\|rotate\|show` | The workspace's webhook. `set` shows the signing secret once, the first time; `rotate` replaces it |
+| `scripts/workspace.sh create NAME` | Adds a workspace, so each product has its own agents, keys and webhook; shows its ID and first product key once. The other scripts take the ID in `VOICE_WORKSPACE_ID` |
 
-The hooks check and never rewrite. A commit checks the formatting of what is staged, refuses files git ignores, and refuses a message not in Conventional Commits form. A push runs the docs check, lint, the dead-code check and the tests. CI runs the same on every pull request, with the race detector and the database. The speed numbers in the docs come from the scripts in `.claude/skills/measure/`.
+The hooks check and never rewrite: a commit checks formatting, ignored files and the message form; a push runs the docs check, lint, dead code, and the Go, TypeScript and Python tests. CI repeats them with the race detector and the database. The docs' speed numbers come from `.claude/skills/measure/`.
 
 <a id="where-things-are"></a>
 ### Where things are
 
 | Path | What lives there |
 |---|---|
-| `cmd/voice/` | Voice's entry point; wires the modules together |
-| `cmd/migrate/`, `cmd/publish/`, `cmd/productkey/`, `cmd/webhook/` | The migration step, publishing agents, product keys and the webhook, for the scripts above |
-| `cmd/checkspeak/` | Acts as a browser that talks to an agent, for the speed checks in `.claude/skills/measure/` |
-| `internal/conversation/` | Sessions and their turns, in text: each turn's prompt, the model's reply, the HTTP API for agents, sessions and typed turns, and the webhook at a session's end |
-| `internal/speech/` | A session's audio connection over WebRTC: the user's turns from their microphone (Silero speech detection, speech-to-text, Smart Turn) and the agent's replies spoken (Kokoro), each with a fake |
-| `internal/usercontext/` | Loads what an agent may know about the user and saves each session's summary; imports none of the other modules |
-| `internal/agents/` | The published versions of each agent file, and the route that reads one |
+| `cmd/voice/` | voice's entry point, wiring the modules together |
+| `cmd/migrate/`, `cmd/publish/`, `cmd/productkey/`, `cmd/webhook/` | The programs behind `scripts/migrate.sh`, `publish.sh`, `product-key.sh` and `webhook.sh` |
+| `cmd/checkspeak/` | Plays a browser talking to an agent, for the speed checks in `.claude/skills/measure/` |
+| `internal/conversation/` | Sessions and their turns, in text: prompts, the model's replies, the HTTP API for agents, sessions and typed turns, and the webhook at a session's end |
+| `internal/speech/` | A session's WebRTC audio: the user's speech into turns (speech detection, speech-to-text, the end-of-turn check) and the agent's replies spoken (Kokoro), each with a fake |
+| `internal/usercontext/` | Loads what an agent may know about the user and saves each session's summary; imports no other module |
+| `internal/agents/` | The agents and their published versions, and the routes that publish, read and delete one |
 | `internal/api/` | The one router: every route behind its credential check (a product key or a ticket); also serves the drop-in client |
 | `internal/ticket/`, `internal/productkey/`, `internal/access/` | Tickets, product keys, and the caller a credential names |
 | `internal/jobs/` | Background jobs (summaries, webhook deliveries), claimed from PostgreSQL |
-| `internal/pgtest/` | Gives each database test its own freshly migrated database |
-| `internal/redacttest/` | Checks, in a test, that a value holding a secret never shows it |
-| `api/` | `openapi.yaml`, the OpenAPI description of every route and the webhook, for products to generate their client types from |
+| `internal/pgtest/` | A freshly migrated database for each database test |
+| `internal/redacttest/` | Tests that a value holding a secret never shows it |
+| `api/` | `openapi.yaml`: every route and the webhook, for products to generate client types from |
 | `agents/` | The agents, one Markdown file each: a settings block, then the persona |
 | `migrations/` | Database migrations (goose), numbered across modules |
-| `web/` | The test page (React), using only the public API, and the drop-in client built from its code: `src/client/` is what the drop-in client bundles, `src/page/` the test page, `dev/` the product's server stand-in the dev server mounts |
-| `examples/job-board/` | The test embedding: a small job board that puts an agent on its page, as a product would |
-| `services/model/` | The model service: one streaming API in front of the model providers (Claude through its API or a Claude subscription, or a fake) |
-| `services/stt/` | The speech-to-text service (Python): Moonshine behind OpenAI's realtime transcription API, and the end-of-turn check (Smart Turn) |
-| `seed/` | The user the test embedding and the test page start sessions for: their reference and resume; `seed/local/`, git-ignored, holds the developer's own files in their place and the test page's test agents |
-| `compose.yaml` | The local runtime: PostgreSQL, Kokoro and the speech-to-text service; its `app` profile adds voice, its setup, the model service and the test page, built by `Dockerfile` |
+| `web/` | `src/page/` the test page (React, public API only), `src/client/` the drop-in client, `dev/` the product's server stand-in the dev server mounts |
+| `examples/job-board/` | The test embedding: a small job board with an agent on its page, as a product would |
+| `services/model/` | The model service: one streaming API over the Claude API, a Claude subscription, or a fake |
+| `services/stt/` | The speech-to-text service (Python): Moonshine behind OpenAI's realtime transcription API, and the end-of-turn check |
+| `services/kokoro-mlx/` | Kokoro on Apple's MLX, with the API voice uses |
+| `seed/` | The placeholder user's reference and resume, for the test page's and the test embedding's sessions; git-ignored `seed/local/` holds the developer's own files in their place and the test page's agents |
+| `compose.yaml` | The local runtime: PostgreSQL, Kokoro and speech-to-text; the `app` profile adds voice, its setup, the model service and the test page, built by `Dockerfile` |
 | `CLAUDE.md`, `.claude/` | Instructions, skills and hooks for AI coding assistants |
 
 ## 1. Principles
@@ -77,123 +72,102 @@ The hooks check and never rewrite. A commit checks the formatting of what is sta
 - Use what's standard, in its simplest form.
 - Measure before making anything faster.
 - Every decision says what checks it.
-- No abstraction unless a second implementation is actually planned; storage is the exception, always behind a port.
-- Every line has an owner who can explain it, including code an AI wrote.
+- No abstraction without a planned second implementation; storage is the exception, always behind a port.
+- Every line has an owner who can explain it, AI-written code included.
 
 ## 2. Style and formatting
 
-- Run `scripts/format.sh`; the git hooks and CI check it.
-- Use the terms from the design, with no synonyms.
-- Write the fewest words that make the point, in plain, exact terms; give an example only where an idea is hard to follow without one.
-- Comments say why in one or two lines and never restate the code; the evidence behind a number goes in the commit or the design. They never cite doc labels, and cite only official standards or regulations, never other products or drafts.
+- Run `scripts/format.sh`; the hooks and CI check it.
+- Use the design's terms, with no synonyms.
+- Write the fewest words that make the point, in plain, exact terms anyone can follow without it reading as simplified; give an example only where an idea is hard to follow without one; say what is true now, and leave history to the commit.
+- Comments say why in one or two lines and never restate the code; the evidence behind a number goes in the commit or the design. They never cite doc labels, and cite only official standards or regulations.
 
 ## 3. Go guidelines
 
-- Small interfaces, declared where they're used.
+- Small interfaces, declared where they're used; no dead code.
 - `context.Context` comes first and is never stored.
 - Errors are always handled and wrapped with what was being done.
 - No global state; everything is passed in at startup.
-- A program checks what it depends on when it starts, with a deadline, so a missing database stops it with a message instead of hanging.
+- A program checks its dependencies at start, with a deadline, so a missing database stops it with a message instead of a hang.
 - Code that deals with time takes a clock, so tests never sleep.
+- Idiomatic Go over clever Go.
 
 ## 4. Sync, async and streaming
 
-Every piece of work is one of four kinds:
-
-| Kind | When | Example |
-|---|---|---|
-| Synchronous | The caller needs the answer now, and it's quick | Listing agents |
-| Streamed | The result arrives in pieces | Audio, speech-to-text, the model's reply |
-| Concurrent within a turn | It can run alongside other work in the same turn | The model call during the end-of-turn check |
-| Background job | Nobody should wait for it | Saving a session's summary |
-
-- Every goroutine has an owner that stops it and waits for it, including the ones a library starts.
-- Channels are bounded.
-- Cancelling is a normal way to stop.
+- Every piece of work is synchronous, streamed, concurrent within a turn, or a background job; pick the kind first ([the kinds](docs/reference/contributing.md#concurrency)).
+- Every goroutine, a library's included, has an owner that stops it and waits for it.
+- Channels are bounded, and cancelling is a normal way to stop.
 - Anything that must survive a restart goes in the database, never only in memory.
 
 ## 5. Modules and hexagonal layout
 
 - Four modules with walls between them: conversation, speech, user context and agents. Speech calls conversation, never the reverse.
-- Inside each, the core holds the rules and depends on nothing outside it but the modules it may call and who a request comes from; HTTP, WebRTC, speech, the model and the database plug in as adapters in subfolders, and a new one is held to its core's limits until it gets its own.
-- Ports are for I/O only (storage, the network, vendors); the rules are called directly, never through an interface. A vendor or another service gets a port only where a second real implementation is planned; the one exception so far is the poster that sends deliveries to a product's server, kept so the network stays out of conversation's tests.
-- Every port has a fake from its first day.
-- Only the programs in `cmd/` wire things together: `cmd/voice` voice, `cmd/publish`, `cmd/productkey`, `cmd/webhook` and `cmd/checkspeak` what each needs.
-- A vendor's package is used only by its adapter. A `cmd/` program that plays the browser for a check, `cmd/checkspeak`, may use WebRTC's (Pion) itself: it is the other side of the connection, and ships in no service.
-- The API's router, the ticket check, product keys and who a request comes from sit outside the modules and depend on none of them, so any module's HTTP part plugs into the router.
+- In each, the core holds the rules; HTTP, WebRTC, speech, the model and the database plug in as adapters in subfolders, each with a fake from its first day.
+- Ports are for I/O only (storage always, a vendor only where a second real implementation is planned); the rules are called directly.
+- Only the programs in `cmd/` wire things together, and a vendor's package is used only by its adapter.
+- The router, tickets, product keys and the caller sit outside the modules, so any module's HTTP part plugs into the router.
 
 ## 6. API
 
 - Every endpoint is designed for an outside product to call, and the test page uses nothing else.
-- HTTP for agents, sessions and typed turns, whose reply streams back as it is written; WebRTC for audio.
-- Requests that create something carry the caller's ID, so a repeat does no harm.
-- A product's server calls with its product key, and the user's browser with the ticket voice-guide signed for its session; every route checks one, a route the browser calls refuses a key, a product's route refuses a ticket, and a key without the permission a route names is refused there. A page on any site may call a route the browser calls, and none may call a product's route or send a product key anywhere; the drop-in client's script is the one thing served with no credential.
-- Errors use the standard problem details format, and every path starts with `/v1/`.
-- `api/openapi.yaml` describes every route and the webhook, for products to generate their client types from. A change to a route or its body updates it in the same pull request; a test fails when its routes and the router's differ, and review checks the bodies.
+- HTTP for agents, sessions and typed turns, replies streamed as they are written; WebRTC for audio.
+- A request that creates something carries the caller's ID, so a repeat does no harm.
+- A product's server calls with its product key, the user's browser with a ticket for its session; each route takes only the credential meant for it, and a page on any site may call only the browser's routes.
+- Errors use the standard problem details format, and API paths start with `/v1/`.
+- `api/openapi.yaml` describes every route and the webhook; a route change updates it in the same pull request.
 
 ## 7. Persistence
 
-- PostgreSQL, with SQL checked by sqlc and migrations run by goose.
-- UUIDv7 IDs.
-- Every record carries its workspace, and every record about a user carries the user too. Every query filters by workspace, except a few system sweeps and the product key lookup, which the [reference](docs/reference/contributing.md) lists.
-- Conversation's tables, the shared workspaces and users, the job queue and the product keys are in the default schema; another module's tables sit in its own schema, named for it in the singular (`agent`); table names are plural.
-- Only store adapters touch the database.
-- An applied migration is never edited. Migrations run once per deploy, never by the service itself.
+- PostgreSQL, with SQL checked by sqlc, migrations run by goose, and UUIDv7 IDs.
+- Every record carries its workspace, and its user when it is about one; every query filters by workspace, but for a few system sweeps and the product key lookup.
+- Modules other than conversation keep their tables in their own schema; only store adapters touch the database.
+- An applied migration is never edited; migrations run once per deploy, never by the service.
 - sqlc's generated code is committed and never edited; `scripts/sqlc.sh generate` rewrites it.
 
 ## 8. Testing
 
-- The core is tested with fakes: no network, no real vendors, no sleeping.
-- Every failure mode in the design gets a test.
-- Failure modes are found before writing code, by walking each flow through a fixed list: several copies running, a crash mid-step, a dependency slow or full, repeats, races, extreme settings, the user acting mid-flow, order in time.
-- Fix what breaks the obvious path, ordinary use or security while building; extreme edge cases wait for a later, thorough pass, noted in the pull request. One review round per pull request, and run the feature end to end as soon as it lands.
-- One behaviour per test, named for the rule.
-- Tests read on their own: helpers named for what they build, example data invented.
-- What lives in the database is tested against a real PostgreSQL, each test on its own fresh database; `scripts/check.sh` runs these tests locally, and CI always does.
-- A speech adapter is tested against a recording of its vendor's real output; a live test against the real vendor runs by hand through the scripts in `.claude/skills/measure/`, never in CI.
-- Python is tested with pytest, and linted and formatted with Ruff.
-- CI runs everything under the race detector.
-- Never change a test just to make code pass.
+- Cores are tested with fakes: no network, no real vendors, no sleeping.
+- Every failure mode in the design gets a test, found before coding by walking each flow through a fixed list of scenarios.
+- While building, fix what breaks the obvious path, ordinary use or security; extreme edge cases wait for a later pass, noted in the pull request. One review round per pull request; run the feature end to end once it lands.
+- One behaviour per test, named for the rule; helpers named for what they build; example data invented.
+- Database code is tested against a real PostgreSQL, a fresh database per test; `scripts/check.sh` runs these tests.
+- Speech adapters are tested against recorded vendor output; live vendor tests run by hand from `.claude/skills/measure/`, never in CI.
+- CI runs everything under the race detector. Never change a test just to make code pass.
 
 ## 9. Logging and timing
 
-- Structured logs with `log/slog`.
-- Never log what a user said, what's known about them, or a credential.
-- An error from a vendor keeps its status and a fixed reason, never its response body.
-- Per-stage timing, speech's stages included, is stored with each turn: times only.
+- Structured logs with `log/slog`, never holding what a user said, what's known about them, or a credential.
+- A vendor's error keeps its status and a fixed reason, never its response body.
+- Each turn stores its per-stage timing, speech's stages included: times only.
 
 ## 10. Security and privacy
 
-- No personal data in the repository.
-- Secrets come from the environment.
+- No personal data in the repository; secrets come from the environment.
 - A vendor's process gets only the environment it needs, never the service's secrets.
 - Every request is checked against its workspace and user.
-- A provider only ever sees what the agent declares.
+- A provider sees only what the agent declares.
 
 ## 11. Dependencies
 
-- The standard library first.
-- Every new dependency is agreed with a maintainer before it's added.
+- The standard library first; a new dependency is agreed with a maintainer before it's added.
 - Each version lives in one place.
 
 ## 12. Version control
 
-- Small commits in Conventional Commits form.
-- One idea per pull request, planned at 300 to 600 added lines, removed lines not counted; past 800, only a cleanup or refactor that is one idea, or a change agreed with a maintainer first, who labels it `size-exception` for CI's size check; lockfiles and generated code don't count, and docs-only work is exempt.
-- Work that builds on an open pull request is a GitHub stack, merged bottom up. When something below it changes, the stack is rebased and pushed with `--force-with-lease`, never updated with merge commits.
-- A pull request's description reads in a minute: a summary that opens with how things work before and after the change, each with a small example, then every change with its why; a diagram, the key files, and notes. Every number chosen, such as a timeout or a limit, says where it comes from, even when it's a guess.
-- The hooks are never skipped.
-- A maintainer merges after review; merged branches stay.
+- Small commits in Conventional Commits form; one idea per pull request.
+- A pull request is planned at 300 to 600 added lines. Past 800 goes only a one-idea cleanup or refactor, or a change agreed with a maintainer, who labels it `size-exception`. Removed lines, lockfiles and generated code don't count; docs-only work is exempt.
+- Stacked pull requests merge bottom up; when one below changes, the stack is rebased and pushed with `--force-with-lease`, never updated with merge commits.
+- A description reads in a minute: before and after, each with an example, then every change and every chosen number with its why, a diagram, the key files and notes.
+- The hooks are never skipped. A maintainer merges after review; merged branches stay.
 
 ## 13. Workflow
 
-- Agree a change's design with a maintainer before writing its code.
-- Update every affected doc in the same change.
-- Anything that isn't one plain command gets a script: in `scripts/` if people run it, `scripts/lib/` if only other scripts, the hooks or CI do, or its skill's folder in `.claude/skills/` if only AI coding assistants do.
+- Agree a change's design with a maintainer before writing its code; update every affected doc in the same change.
+- Anything that isn't one plain command gets a script: in `scripts/` if people run it, `scripts/lib/` if only scripts, hooks or CI do, its skill's folder in `.claude/skills/` if only AI coding assistants do.
 - Watch every new check fail once before trusting it.
 - When review raises a rule, it goes into the standards in the same pull request.
-- The repository carries instructions for AI coding assistants beside the code: `CLAUDE.md` and skills in `.claude/skills/` (`verify`, `drive-session` and `measure`) that run the project's checks, sessions and measurements. They follow the same rules as everyone else, and "agent" in these docs always means the AI a user talks to.
+- `CLAUDE.md` and the skills in `.claude/skills/` (`verify`, `drive-session`, `measure`) let AI coding assistants run the project's checks, sessions and measurements, under the same rules as everyone. "Agent" in these docs always means the AI a user talks to.
 
 ## 14. Engineering decisions
 
-The main ones: one formatting script; golangci-lint with module boundaries as errors; no dead Go code; voice at the root with other services beside it; adapters in folders by role; hooks that check and never rewrite; CI with pinned actions and images; small pull requests; a docs check on every push; and database tests against a real PostgreSQL. Each is in the [reference](docs/reference/contributing.md#decisions) with its reasons and what checks it.
+The choices behind these rules, each with its reasons and what checks it, are in the [reference](docs/reference/contributing.md#decisions).
