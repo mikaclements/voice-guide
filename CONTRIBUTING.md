@@ -84,7 +84,8 @@ The hooks check and never rewrite. A commit checks the formatting of what is sta
 
 - Run `scripts/format.sh`; the git hooks and CI check it.
 - Use the terms from the design, with no synonyms.
-- Comments explain why, in plain words, never cite doc labels, and cite only official standards or regulations, never other products or drafts.
+- Write the fewest words that make the point, in plain, exact terms; give an example only where an idea is hard to follow without one.
+- Comments say why in one or two lines and never restate the code; the evidence behind a number goes in the commit or the design. They never cite doc labels, and cite only official standards or regulations, never other products or drafts.
 
 ## 3. Go guidelines
 
