@@ -1,6 +1,6 @@
 ---
 name: drive-session
-description: Drive a session from the terminal as a product's server and the user's browser would (start it, take typed turns, end it). Use to try a change to sessions, turns or the agent against the running service without the web page.
+description: Drive a session from the terminal as a product's server and the user's browser would (start it, take typed turns, end it). Use to try a change to sessions, turns or the agent against the running service without the test page.
 ---
 
 Needs `scripts/run.sh` running in another terminal (`MODEL_PROVIDER=fake scripts/run.sh` costs nothing; otherwise each turn calls the real model: the Claude API by default, billed to the key in `.env`, or the developer's Claude login with `MODEL_PROVIDER=claude-subscription`). Run the scripts from the repository root; they read `.env`, which the first run creates.

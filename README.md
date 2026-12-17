@@ -4,7 +4,7 @@ AI agents your users talk to out loud, embedded in your product, that remember t
 
 Early development: English only, runs on one machine, not deployed anywhere yet.
 
-voice-guide is a service that gives an AI agent a voice and the context it needs. It hears the user, works out when they've finished, streams the agent's reply as speech, lets the user cut in, and remembers what the agent learned about this user. Speech-to-text (Moonshine), end-of-turn detection (Smart Turn) and text-to-speech (Kokoro) all run on your machine.
+voice-guide is a service that gives an AI agent a voice and the context it needs. It hears the user, works out when they've finished, streams the agent's reply as speech, lets the user interrupt, and remembers what the agent learned about this user. Speech-to-text (Moonshine), the end-of-turn check (Smart Turn) and text-to-speech (Kokoro) all run on your machine.
 
 A product, such as a job site, puts an agent on its own page in a few lines of HTML. Its server holds a secret product key and starts each session. The user's browser only ever gets a ticket: a pass for that one session.
 
@@ -46,7 +46,7 @@ What you need installed:
 <a id="sample-interviewer"></a>
 ## Test it with the sample interviewer
 
-http://127.0.0.1:5173 is voice-guide's web page. It plays the part of a product: its own small server holds a development product key and starts each session for a sample user, sending their resume. So you can talk to an agent without building anything.
+http://127.0.0.1:5173 is the test page. It plays the part of a product: its own small server holds a development product key and starts each session for a sample user, sending their resume. So you can talk to an agent without building anything.
 
 1. Open http://127.0.0.1:5173, which opens on the Test tab, pick the mock interviewer, press Start and allow the microphone.
 2. It greets you by the resume's name, asks about the resume, and follows up on your answers:
@@ -113,9 +113,9 @@ Never open the page to the internet, as Tailscale Funnel would: any device that 
 <summary>If you hear nothing, or you aren't heard</summary>
 
 - "first sound" under a reply means the audio reached the browser: check the tab isn't muted, and check the computer's sound output.
-- No "first sound" means the audio connection didn't open, or another tab took it. The web page goes on in text; press Start again.
+- No "first sound" means the audio connection didn't open, or another tab took it. The test page goes on in text; press Start again.
 - An earlier run still holding port 8080, 8091 or 5173 answers instead, or stops `scripts/up.sh` or `scripts/run.sh` from starting. Stop it (`lsof -nP -iTCP:8080 -sTCP:LISTEN` shows what holds a port) and start again.
-- If what you say isn't heard: the web page shows "Listening" only once the browser has the microphone, so allow it when asked, and check the button doesn't say "Unmute". The log in the script's terminal shows "speech noticed" as you speak. A warning about hearing what you said means the speech-to-text service isn't answering (`docker compose ps stt`).
+- If what you say isn't heard: the test page shows "Listening" only once the browser has the microphone, so allow it when asked, and check the button doesn't say "Unmute". The log in the script's terminal shows "speech noticed" as you speak. A warning about hearing what you said means the speech-to-text service isn't answering (`docker compose ps stt`).
 
 </details>
 
@@ -126,7 +126,7 @@ Never open the page to the internet, as Tailscale Funnel would: any device that 
 %%{init: {"flowchart": {"wrappingWidth": 480}}}%%
 flowchart LR
     P[Product's server] <-- "product key: start, end<br/>signed webhook" --> G
-    B[Browser: drop-in client] <-- "ticket: turns<br/>WebRTC audio" --> G[Go service: conversation, speech,<br/>user context, agents]
+    B[Browser: drop-in client] <-- "ticket: turns<br/>WebRTC audio" --> G[voice: conversation, speech,<br/>user context, agents]
     G <--> STT["Speech-to-text<br/>Moonshine, Smart Turn<br/>STT_MODEL: tiny, small or medium"]
     G <--> TTS["Text-to-speech<br/>Kokoro<br/>KOKORO: unset (Docker) or mlx"]
     G <--> M["Model service<br/>MODEL_PROVIDER: claude-api, claude-subscription or fake<br/>model: in the agent file, else VOICE_MODEL"]
@@ -135,13 +135,11 @@ flowchart LR
 
 A box's last lines name the settings that switch it, in `.env` or the agent file.
 
-At voice-guide's centre is one Go service, scaled by running more copies. It has four modules:
+At voice-guide's centre is one service, voice, scaled by running more copies. It has four modules:
 - **Conversation** keeps sessions and their turns, in text.
 - **Speech** runs the audio connection, hearing the user and speaking the agent.
-- **User context** loads what an agent may know about the user, and saves what a session learned.
+- **User context** loads what an agent may know about the user, and saves each session's summary.
 - **Agents** holds the published versions of each agent file.
-
-Conversation and speech together are voice: the part of voice-guide that gives an agent a voice.
 
 <a id="embedding"></a>
 ## Put an agent on a product
@@ -419,7 +417,7 @@ Each product gets its own workspace, so its agents, product keys and webhook are
 <a id="embedded"></a>
 ## Try it embedded
 
-`examples/job-board/` is the test embedding: a small job board with its own server that puts the mock interviewer on its page through the drop-in client, the way a real product would. Unlike the web page, it also checks the webhook a product receives when a session ends.
+`examples/job-board/` is the test embedding: a small job board with its own server that puts the mock interviewer on its page through the drop-in client, the way a real product would. Unlike the test page, it also checks the webhook a product receives when a session ends.
 
 ### Run it
 
@@ -441,7 +439,7 @@ The test embedding runs beside `scripts/run.sh`, not `scripts/up.sh`. So it need
 
 ### Use your own data
 
-The test embedding uses the same resume and user as the web page: see [Use your own interviewer and resume](#your-own-data). Restart `scripts/demo.sh` after changing them.
+The test embedding uses the same resume and user as the test page: see [Use your own interviewer and resume](#your-own-data). Restart `scripts/demo.sh` after changing them.
 
 ### What it tests
 
@@ -460,11 +458,11 @@ It doesn't test accounts, since every visitor is the same user; a real product n
 <a id="faster"></a>
 ## Faster text-to-speech on an Apple silicon Mac
 
-`scripts/run.sh` runs the Go service, the model service and the web page on the Mac itself, with the database and speech-to-text in Docker. It's the path for developing voice-guide, and the way to faster text-to-speech: Kokoro on the Mac's GPU through Apple's MLX. It keeps a database of its own, apart from `scripts/up.sh`'s, and uses the same ports, so stop `scripts/up.sh` first.
+`scripts/run.sh` runs voice, the model service and the test page on the Mac itself, with the database and speech-to-text in Docker. It's the path for developing voice-guide, and the way to faster text-to-speech: Kokoro on the Mac's GPU through Apple's MLX. It keeps a database of its own, apart from `scripts/up.sh`'s, and uses the same ports, so stop `scripts/up.sh` first.
 
 What you need installed, besides Docker:
-- [Go](https://go.dev/dl/), the version in `go.mod`, which builds the Go service (`go version`).
-- Node 26, the version in `.node-version`, for the model service and the web page (`node --version`).
+- [Go](https://go.dev/dl/), the version in `go.mod`, which builds voice (`go version`).
+- Node 26, the version in `.node-version`, for the model service and the test page (`node --version`).
 - OpenSSL, which makes the local signing keys (`openssl version`; macOS has it).
 - For faster text-to-speech: an Apple silicon Mac (M1 or later) on macOS 14 or later, and [uv](https://docs.astral.sh/uv/) (`brew install uv`, or without Homebrew `curl -LsSf https://astral.sh/uv/install.sh | sh`).
 
@@ -534,7 +532,7 @@ These settings take effect only with `scripts/run.sh`, which passes `.env` on to
 
 | Setting | Default | What it changes |
 |---|---|---|
-| `VOICE_USER_CONTEXT_MAX_CHARS` | 20,000 | The most characters of what voice-guide learned about a user (past session summaries) loaded into a session, about 5,000 tokens; whole items only, the newest first |
+| `VOICE_USER_CONTEXT_MAX_CHARS` | 20,000 | The most characters of a user's past session summaries loaded into a session, about 5,000 tokens; whole items only, the newest first |
 | `MODEL_HOST` | `127.0.0.1` | The address the model service listens on; an IP address, this machine only unless set |
 | `MODEL_PORT` | 8091 | The port the model service listens on, 1 to 65,535 |
 | `MODEL_REPLY_TIMEOUT_MS` | 15,000 | The longest one reply may run, 1,000 to 600,000 |

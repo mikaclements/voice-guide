@@ -43,7 +43,7 @@ Every piece of work is one of four kinds. Pick the kind first; the rules follow 
 | Synchronous | The caller needs the result before it can go on, and the work is short | Listing agents; creating a session record; reading an agent version | Bounded by a deadline on its context; nothing slow inside it |
 | Streamed | The result arrives in pieces over time | Audio in and out; speech-to-text results; the model's reply; text-to-speech audio | A stage reads from an input channel and writes to an output channel, and starts on the first piece |
 | Concurrent within a turn | It can run alongside other work in the same turn, and the turn needs its outcome | The model call during the end-of-turn check ([D30](architecture.md#d30)); saving the user's words during the model call | Started and waited for by the turn; cancelled when the turn is |
-| Background job | The user shouldn't wait for it at all | Saving what a session learned; compacting a long conversation | Durable, retried and safe to repeat; never inside a request or a turn ([D15](architecture.md#d15)) |
+| Background job | The user shouldn't wait for it at all | Saving a session's summary; compacting a long conversation | Durable, retried and safe to repeat; never inside a request or a turn ([D15](architecture.md#d15)) |
 
 The turn's pipeline in the design is the worked example ([section 9](architecture.md#pipeline)).
 
@@ -69,7 +69,7 @@ Rules for every kind:
 <a id="api"></a>
 ## 6. API
 
-- Every endpoint and message is designed for a product outside voice-guide to call; voice-guide's own web page uses only that API ([D29](architecture.md#d29)).
+- Every endpoint and message is designed for a product outside voice-guide to call; the test page uses only that API ([D29](architecture.md#d29)).
 - HTTP for agents, for starting and ending sessions and for typed turns, the reply streamed as server-sent events; WebRTC for audio ([D11](architecture.md#d11)).
 - Requests that create something carry an ID chosen by the caller, so a repeat has the effect of one ([NFR5 safe retries](architecture.md#nfr5)):
   - A request refused because another is in flight (409, or `busy` on the data channel) wasn't taken: the caller puts it back and sends it again as a new request with a new ID, unless it was itself a retry of a request that may have been taken, whose first try may be the one in flight.
@@ -185,7 +185,7 @@ The choices behind the rules above, in a shorter form than the design's decision
 
 <a id="e4"></a>
 #### E4. Repository layout
-- Decision: the Go service at the root (`go.mod`, `cmd/`, `internal/`); agent files in `agents/`; invented sample data for development and tests in `seed/`; each other service in `services/<name>/`; the React app in `web/`; `compose.yaml` at the root. `go.mod`'s `ignore` keeps `node_modules` out of `./...`.
+- Decision: voice at the root (`go.mod`, `cmd/`, `internal/`); agent files in `agents/`; invented sample data for development and tests in `seed/`; each other service in `services/<name>/`; the React app in `web/`; `compose.yaml` at the root. `go.mod`'s `ignore` keeps `node_modules` out of `./...`.
 - Needed by: [section 5](#modules).
 - Why: Go's own layout for a server; Go tools run from the root; no import paths that repeat `voice`.
 - Rejected: every service in its own folder, Go included; `apps/` and `packages/` with Turborepo or Nx.
