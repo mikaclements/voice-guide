@@ -1,10 +1,10 @@
-// The speed grid: for each effort, model and prompt size (a cell), conversations through voice's
-// own API, the cells taking turns, each an opening then the typed turns in speed-grid.json. The
+// The speed test: for each effort, model and prompt size (a setup), conversations through voice's
+// own API, the setups taking turns, each an opening then the typed turns in speed-test.json. The
 // wait to first text and the share of each prompt read from cache come from the turns' stages.
 // The results file is written again after every conversation, so a run stopped partway keeps what
-// finished. speed-grid.sh first writes each cell's agent with --agents DIR, then starts the
+// finished. speed-test.sh first writes each setup's agent with --agents DIR, then starts the
 // database, model services and voices.
-//   node speed-grid.mts [--count N] [--effort default|low] [--quick] [--sizes small,...] [--turns N] [--budget DOLLARS]
+//   node speed-test.mts [--count N] [--effort default|low] [--quick] [--sizes small,...] [--turns N] [--budget DOLLARS]
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { closeSync, mkdirSync, openSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -28,7 +28,7 @@ const PRICES: Record<string, Price & { long?: Price }> = {
   "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.2 },
 };
 const CACHE_WRITE = 1.25;
-// The cap on a reply speed-grid.sh gives the model services, which bounds what one call can cost.
+// The cap on a reply speed-test.sh gives the model services, which bounds what one call can cost.
 const MAX_OUTPUT_TOKENS = 1024;
 // voice's publish route takes an agent file of at most 256 KiB, so a test agent stays within it.
 const MAX_AGENT_BYTES = 256 << 10;
@@ -39,12 +39,12 @@ export type Usage = {
   cache_write_tokens: number;
   output_tokens: number;
 };
-export type Cell = { model: string; size: string; effort: string };
+export type Setup = { model: string; size: string; effort: string };
 // promptMs is voice's prompt stage; with firstTextMs, the model's first text, it makes the wait
 // from the words reaching voice to the first text.
 export type Call = { opening: boolean; promptMs: number; firstTextMs: number; usage: Usage | null };
-export type Conversation = { cell: Cell; index: number; calls: Call[]; failed?: string };
-export type Converse = (cell: Cell, user: string) => Promise<Call[]>;
+export type Conversation = { setup: Setup; index: number; calls: Call[]; failed?: string };
+export type Converse = (setup: Setup, user: string) => Promise<Call[]>;
 
 const promptOf = (u: Usage) => u.input_tokens + u.cached_input_tokens + u.cache_write_tokens;
 
@@ -135,13 +135,13 @@ export function failureKind(log: string, from: number): string {
   return kinds.at(-1) ?? "unknown";
 }
 
-export const cellName = (c: Cell) => `${c.model} ${c.effort} ${c.size}`;
+export const setupName = (c: Setup) => `${c.model} ${c.effort} ${c.size}`;
 
-// Round robin: one conversation of each cell, then the next round, so a slow period of the
-// provider falls on every cell alike. Each conversation has a user of its own, so no start ends
+// Round robin: one conversation of each setup, then the next round, so a slow period of the
+// provider falls on every setup alike. Each conversation has a user of its own, so no start ends
 // another conversation's session or carries its turns.
-export async function runGrid(
-  cells: Cell[],
+export async function runSpeedTest(
+  setups: Setup[],
   count: number,
   converse: Converse,
   onDone: (done: Conversation[], stopped?: string) => void,
@@ -149,19 +149,19 @@ export async function runGrid(
   const run = randomUUID().slice(0, 8);
   const done: Conversation[] = [];
   for (let index = 0; index < count; index++) {
-    for (const cell of cells) {
-      const c: Conversation = { cell, index, calls: [] };
+    for (const setup of setups) {
+      const c: Conversation = { setup, index, calls: [] };
       try {
         c.calls = await converse(
-          cell,
-          `speed-grid-${run}-${cellName(cell).replaceAll(" ", "-")}-${index}`,
+          setup,
+          `speed-test-${run}-${setupName(setup).replaceAll(" ", "-")}-${index}`,
         );
       } catch (e) {
         c.failed = e instanceof Failure ? e.kind : "error";
         if (!(e instanceof Failure)) console.error(e);
       }
       done.push(c);
-      console.log(`${cellName(cell)} #${index + 1}: ${c.failed ?? c.calls.map(wait).join(" ")}`);
+      console.log(`${setupName(setup)} #${index + 1}: ${c.failed ?? c.calls.map(wait).join(" ")}`);
       const stopped = c.failed && STOPS.has(c.failed) ? c.failed : undefined;
       onDone(done, stopped);
       if (stopped) return;
@@ -201,30 +201,30 @@ export type Meta = Record<Text, string> & { count: number; turns: number };
 // Numbers only: no reply's text reaches the file.
 export function renderResults(
   meta: Meta,
-  cells: Cell[],
+  setups: Setup[],
   done: Conversation[],
   stopped?: string,
   budget?: Budget,
 ): string {
   const lines = [
-    "# Speed grid",
+    "# Speed test",
     "",
     `- Started: ${meta.started}`,
     `- Hardware: ${meta.hardware}`,
     `- Commit: ${meta.commit}`,
     `- Provider: ${meta.provider}`,
-    `- Conversations per cell: ${meta.count}, each an opening and ${meta.turns} typed turns`,
+    `- Conversations per setup: ${meta.count}, each an opening and ${meta.turns} typed turns`,
     ...(stopped ? [`- Stopped early: ${stopped}`] : []),
     ...(budget ? [`- Cost counted: $${budget.spent.toFixed(4)} of $${budget.dollars}`] : []),
-    `- Sizes, by their openings' median prompt tokens: ${[...new Set(cells.map((c) => c.size))].map((size) => `${size} ${percentile(openingTokens(done.filter((c) => c.cell.size === size && !c.failed).flatMap((c) => c.calls)), 0.5)}`).join(", ")}`,
+    `- Sizes, by their openings' median prompt tokens: ${[...new Set(setups.map((c) => c.size))].map((size) => `${size} ${percentile(openingTokens(done.filter((c) => c.setup.size === size && !c.failed).flatMap((c) => c.calls)), 0.5)}`).join(", ")}`,
     "",
     "Wait: ms from the words reaching voice to the model's first text (voice's prompt stage and the model's first text), median / 90th percentile; the prompt stage alone in its own column. An opening is warm when it read part of its prompt from cache, cold otherwise. Count: the conversations a comparison needs to show a 0.3 s change, 16 x (sd / 300 ms)^2, from one value per conversation (its opening, its later turns' median), the larger, at least 2.",
     "",
-    "| Cell | Prompt tokens | Cold openings | Cold wait | Cold cache | Warm openings | Warm wait | Warm cache | Later wait | Later cache | Prompt stage | Count | Done | Failed |",
+    "| Setup | Prompt tokens | Cold openings | Cold wait | Cold cache | Warm openings | Warm wait | Warm cache | Later wait | Later cache | Prompt stage | Count | Done | Failed |",
     "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
   ];
-  for (const cell of cells) {
-    const ok = done.filter((c) => c.cell === cell && !c.failed);
+  for (const setup of setups) {
+    const ok = done.filter((c) => c.setup === setup && !c.failed);
     const calls = ok.flatMap((c) => c.calls);
     const warm = calls.filter((x) => x.opening && (x.usage?.cached_input_tokens ?? 0) > 0);
     const cold = calls.filter((x) => x.opening && !warm.includes(x));
@@ -238,13 +238,13 @@ export function renderResults(
     const count =
       ok.length > 1 ? Math.max(2, Math.ceil(16 * (Math.max(...spreads) / 300) ** 2)) : "-";
     lines.push(
-      `| ${cellName(cell)} | ${percentile(openingTokens(calls), 0.5)} | ${cold.length} | ${spread(cold.map(wait))} | ${cacheShare(cold)} | ${warm.length} | ${spread(warm.map(wait))} | ${cacheShare(warm)} | ${spread(later.map(wait))} | ${cacheShare(later)} | ${spread(calls.map((x) => x.promptMs))} | ${count} | ${ok.length} | ${done.filter((c) => c.cell === cell).length - ok.length} |`,
+      `| ${setupName(setup)} | ${percentile(openingTokens(calls), 0.5)} | ${cold.length} | ${spread(cold.map(wait))} | ${cacheShare(cold)} | ${warm.length} | ${spread(warm.map(wait))} | ${cacheShare(warm)} | ${spread(later.map(wait))} | ${cacheShare(later)} | ${spread(calls.map((x) => x.promptMs))} | ${count} | ${ok.length} | ${done.filter((c) => c.setup === setup).length - ok.length} |`,
     );
   }
   const failed = done.filter((c) => c.failed);
   if (failed.length) lines.push("", "Failed conversations:", "");
   for (const c of failed)
-    lines.push(`- ${cellName(c.cell)}, conversation ${c.index + 1}: ${c.failed}`);
+    lines.push(`- ${setupName(c.setup)}, conversation ${c.index + 1}: ${c.failed}`);
   return `${lines.join("\n")}\n`;
 }
 
@@ -253,7 +253,7 @@ export function renderResults(
 export function createResultsFile(dir: string, stamp: string): string {
   mkdirSync(dir, { recursive: true });
   for (let n = 1; ; n++) {
-    const path = `${dir}/speed-grid-${stamp}${n > 1 ? `-${n}` : ""}.md`;
+    const path = `${dir}/speed-test-${stamp}${n > 1 ? `-${n}` : ""}.md`;
     try {
       closeSync(openSync(path, "wx"));
       return path;
@@ -278,25 +278,25 @@ export function parseTurn(body: string): { event: string; turnId?: string } {
 
 type Size = { name: string; agent_chars: number; continues: boolean };
 
-// Each cell's agent ID, the same whichever cells a run picks, in the UUIDv7 form voice takes.
-export function agentId(cell: Cell): string {
-  const h = createHash("sha256").update(cellName(cell)).digest("hex");
+// Each setup's agent ID, the same whichever setups a run picks, in the UUIDv7 form voice takes.
+export function agentId(setup: Setup): string {
+  const h = createHash("sha256").update(setupName(setup)).digest("hex");
   const variant = "89ab"[Number.parseInt(h[16], 16) % 4];
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-7${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
-// The mock interviewer as one cell's agent. A first line of its own keeps any cell from reading
+// The mock interviewer as one setup's agent. A first line of its own keeps any setup from reading
 // another's agent layer from cache. Without a summary instruction, ending a session starts no
 // summary call; without a model line, the voice's model answers. A large size adds the filler
 // after the persona, up to the size's characters.
-export function agentFor(mock: string, cell: Cell, size: Size, filler: string): string {
+export function agentFor(mock: string, setup: Setup, size: Size, filler: string): string {
   const [, settings, persona] = mock.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/) as RegExpMatchArray;
   const kept = settings
     .replace(/^summary:.*\n(?:[ \t].*\n?)*/m, "")
     .replace(/^model:.*\n?/m, "")
-    .replace(/^id: .*/m, `id: ${agentId(cell)}`)
-    .replace(/^name: .*/m, `name: Speed grid ${cellName(cell)}`);
-  const file = `---\n${kept.trimEnd()}\n---\nSpeed grid cell: ${cellName(cell)}.\n\n${persona}`;
+    .replace(/^id: .*/m, `id: ${agentId(setup)}`)
+    .replace(/^name: .*/m, `name: Speed test ${setupName(setup)}`);
+  const file = `---\n${kept.trimEnd()}\n---\nSpeed test setup: ${setupName(setup)}.\n\n${persona}`;
   const full = `${file}\nReference documents:\n\n${filler}`.slice(0, size.agent_chars);
   const out = size.agent_chars > file.length ? full : file;
   if (Buffer.byteLength(out) > MAX_AGENT_BYTES) throw new Error(`${size.name}: over voice's cap`);
@@ -309,7 +309,7 @@ const FILL_WORDS = 3_900;
 
 // Conversations as a product's server and the user's browser hold them, each turn's numbers then
 // read from the run's database. The voice for each effort and model listens on its own port,
-// counted up from the one filling earlier sessions, in the order speed-grid.sh starts them.
+// counted up from the one filling earlier sessions, in the order speed-test.sh starts them.
 function liveConverse(o: {
   sizes: Size[];
   turns: string[];
@@ -375,9 +375,9 @@ function liveConverse(o: {
     throw new Failure("no_stages");
   }
 
-  return async (cell, user) => {
-    const size = o.sizes.find((s) => s.name === cell.size) as Size;
-    const agent = agentId(cell);
+  return async (setup, user) => {
+    const size = o.sizes.find((s) => s.name === setup.size) as Size;
+    const agent = agentId(setup);
     // Each conversation's context opens with a line of its own, as each user's own context would,
     // so no conversation reads another's from cache; only the agent's layer is shared.
     const context = `Notes for ${user}.\n\n${resume}`;
@@ -404,22 +404,22 @@ function liveConverse(o: {
       continues = fill.id;
     }
     const port =
-      base + 1 + EFFORTS.indexOf(cell.effort) * MODELS.length + MODELS.indexOf(cell.model);
-    const s = await start(port, `voice-${cell.effort}-${cell.model}`, continues);
+      base + 1 + EFFORTS.indexOf(setup.effort) * MODELS.length + MODELS.indexOf(setup.model);
+    const s = await start(port, `voice-${setup.effort}-${setup.model}`, continues);
     // Until a call's usage is known its prompt is bounded by its characters, since in this ASCII
     // text a token holds at least one.
-    const chars = agentFor(o.mock, cell, size, o.filler).length + context.length;
-    let bound = openingBound.get(cellName(cell)) ?? chars + (continues ? o.carried : 0) + 2_000;
+    const chars = agentFor(o.mock, setup, size, o.filler).length + context.length;
+    let bound = openingBound.get(setupName(setup)) ?? chars + (continues ? o.carried : 0) + 2_000;
     const calls: Call[] = [];
     for (const words of [undefined, ...o.turns]) {
-      const call = await budgeted(o.budget, cell.model, bound, () =>
+      const call = await budgeted(o.budget, setup.model, bound, () =>
         turn(s, words).then((id) => stages(id, words === undefined)),
       );
       calls.push(call);
       if (call.usage) {
         const next = o.turns[calls.length - 1]?.length ?? 0;
         bound = promptOf(call.usage) + call.usage.output_tokens + next + 500;
-        if (call.opening) openingBound.set(cellName(cell), promptOf(call.usage) + 500);
+        if (call.opening) openingBound.set(setupName(setup), promptOf(call.usage) + 500);
       }
     }
     await post(s.addr, `/v1/sessions/${s.id}/end`, s.ticket, {});
@@ -427,7 +427,7 @@ function liveConverse(o: {
   };
 }
 
-const gridCells = (efforts: string[], models: string[], sizes: Size[]): Cell[] =>
+const allSetups = (efforts: string[], models: string[], sizes: Size[]): Setup[] =>
   efforts.flatMap((effort) =>
     models.flatMap((model) => sizes.map((s) => ({ model, size: s.name, effort }))),
   );
@@ -448,14 +448,14 @@ async function main() {
       agents: { type: "string" },
     },
   });
-  const data = JSON.parse(readFileSync(".claude/skills/measure/speed-grid.json", "utf8"));
+  const data = JSON.parse(readFileSync(".claude/skills/measure/speed-test.json", "utf8"));
   const mock = readFileSync("agents/mock-interviewer.md", "utf8");
   const filler = data.filler.map((p: string) => readFileSync(p, "utf8")).join("\n\n");
   if (f.agents) {
-    // speed-grid.sh publishes every cell's agent once, whichever cells a run then picks.
-    for (const cell of gridCells(EFFORTS, MODELS, data.sizes)) {
-      const size = data.sizes.find((s: Size) => s.name === cell.size);
-      writeFileSync(`${f.agents}/${agentId(cell)}.md`, agentFor(mock, cell, size, filler));
+    // speed-test.sh publishes every setup's agent once, whichever setups a run then picks.
+    for (const setup of allSetups(EFFORTS, MODELS, data.sizes)) {
+      const size = data.sizes.find((s: Size) => s.name === setup.size);
+      writeFileSync(`${f.agents}/${agentId(setup)}.md`, agentFor(mock, setup, size, filler));
     }
     return;
   }
@@ -477,7 +477,7 @@ async function main() {
     throw new Error(`--sizes names none of ${data.sizes.map((s: Size) => s.name).join(", ")}`);
   const turns: string[] = data.turns.slice(0, f.turns === undefined ? undefined : Number(f.turns));
   const models = f.quick ? MODELS.slice(0, 1) : MODELS;
-  const cells = gridCells(f.effort ? [f.effort] : EFFORTS, models, sizes);
+  const setups = allSetups(f.effort ? [f.effort] : EFFORTS, models, sizes);
 
   const now = new Date();
   const meta: Meta = {
@@ -500,10 +500,10 @@ async function main() {
     now.toISOString().replace(/[-:]/g, "").slice(0, 15),
   );
   const write = (done: Conversation[], stopped?: string) =>
-    writeFileSync(path, renderResults(meta, cells, done, stopped, budget));
+    writeFileSync(path, renderResults(meta, setups, done, stopped, budget));
   write([]);
-  await runGrid(
-    cells,
+  await runSpeedTest(
+    setups,
     count,
     liveConverse({ sizes, turns, carried: data.carried_chars, mock, filler, budget }),
     write,

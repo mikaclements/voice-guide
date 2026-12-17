@@ -9,7 +9,6 @@ import {
   Budget,
   budgeted,
   type Call,
-  type Cell,
   type Conversation,
   type Converse,
   callCost,
@@ -18,17 +17,18 @@ import {
   failureKind,
   parseTurn,
   renderResults,
-  runGrid,
+  runSpeedTest,
+  type Setup,
   skipped,
   type Usage,
   worstCost,
-} from "./speed-grid.mts";
+} from "./speed-test.mts";
 
-const [haiku, opus]: Cell[] = [
+const [haiku, opus]: Setup[] = [
   { model: "claude-haiku-5-5", size: "small", effort: "default" },
   { model: "claude-opus-5-5", size: "carried", effort: "low" },
 ];
-const cells = [haiku, opus];
+const setups = [haiku, opus];
 const meta = { started: "", hardware: "", commit: "", provider: "fake", count: 2, turns: 2 };
 const use = (input: number, cached: number, write: number): Usage => ({
   input_tokens: input,
@@ -50,17 +50,17 @@ const warmCalls = () => [
   call(false, 50, 850, use(100, 1900, 0)),
   call(false, 50, 1050, use(100, 1900, 0)),
 ];
-const tempDir = () => mkdtempSync(join(tmpdir(), "speed-grid-"));
-const row = (text: string, cell: Cell) =>
-  text.split("\n").find((l) => l.startsWith(`| ${cell.model} ${cell.effort} ${cell.size} |`));
-const coldRow = (cell: Cell, failed: number) =>
-  `| ${cell.model} ${cell.effort} ${cell.size} | 2000 | 1 | 1200 / 1200 | 0% | 0 | - | - | 950 / 990 | 95% | 50 / 90 | - | 1 | ${failed} |`;
+const tempDir = () => mkdtempSync(join(tmpdir(), "speed-test-"));
+const row = (text: string, setup: Setup) =>
+  text.split("\n").find((l) => l.startsWith(`| ${setup.model} ${setup.effort} ${setup.size} |`));
+const coldRow = (setup: Setup, failed: number) =>
+  `| ${setup.model} ${setup.effort} ${setup.size} | 2000 | 1 | 1200 / 1200 | 0% | 0 | - | - | 950 / 990 | 95% | 50 / 90 | - | 1 | ${failed} |`;
 
-// Runs the grid on a fake, writing the results file after each conversation as the program does.
-async function grid(cs: Cell[], count: number, converse: Converse) {
+// Runs the speed test on a fake, writing the results file after each conversation as the program does.
+async function speedTest(cs: Setup[], count: number, converse: Converse) {
   const path = createResultsFile(tempDir(), "20261217T000000");
   const out = { done: [] as Conversation[], stopped: undefined as string | undefined, path };
-  await runGrid(cs, count, converse, (done, stopped) => {
+  await runSpeedTest(cs, count, converse, (done, stopped) => {
     out.done = [...done];
     out.stopped = stopped;
     writeFileSync(path, renderResults(meta, cs, done, stopped));
@@ -68,11 +68,11 @@ async function grid(cs: Cell[], count: number, converse: Converse) {
   return out;
 }
 
-test("the cells take turns, each conversation with a user of its own", async () => {
+test("the setups take turns, each conversation with a user of its own", async () => {
   const order: string[] = [];
   const users = new Set<string>();
-  await grid(cells, 3, async (cell, user) => {
-    order.push(cell.size);
+  await speedTest(setups, 3, async (setup, user) => {
+    order.push(setup.size);
     users.add(user);
     return coldCalls();
   });
@@ -80,20 +80,20 @@ test("the cells take turns, each conversation with a user of its own", async () 
   assert.equal(users.size, 6);
 });
 
-test("each cell's columns: openings classed cold or warm by their cache, waits, count", () => {
+test("each setup's columns: openings classed cold or warm by their cache, waits, count", () => {
   const done: Conversation[] = [
-    { cell: haiku, index: 0, calls: coldCalls() },
-    { cell: haiku, index: 1, calls: warmCalls() },
+    { setup: haiku, index: 0, calls: coldCalls() },
+    { setup: haiku, index: 1, calls: warmCalls() },
   ];
   assert.equal(
-    row(renderResults(meta, cells, done), haiku),
+    row(renderResults(meta, setups, done), haiku),
     "| claude-haiku-5-5 default small | 2000 | 1 | 1200 / 1200 | 0% | 1 | 800 / 800 | 75% | 950 / 1070 | 95% | 50 / 100 | 15 | 2 | 0 |",
   );
 });
 
 test("a failed conversation is recorded with its kind and the run goes on", async () => {
   let n = 0;
-  const run = await grid(cells, 2, async () => {
+  const run = await speedTest(setups, 2, async () => {
     if (n++ === 1) throw new Failure("overloaded");
     return coldCalls();
   });
@@ -107,7 +107,7 @@ test("a failed conversation is recorded with its kind and the run goes on", asyn
 for (const kind of ["quota", "auth"]) {
   test(`${kind} stops the run, and the results file keeps what finished`, async () => {
     let n = 0;
-    const run = await grid(cells, 5, async () => {
+    const run = await speedTest(setups, 5, async () => {
       if (n++ === 2) throw new Failure(kind);
       return coldCalls();
     });
@@ -130,7 +130,7 @@ test("a failure's kind is read from the lines voice logged after the turn began"
   assert.equal(failureKind(log, from), "unknown");
   from = statSync(log).size;
   appendFileSync(log, line({ kind: "quota" }));
-  const run = await grid(cells, 3, async () => {
+  const run = await speedTest(setups, 3, async () => {
     throw new Failure(failureKind(log, from));
   });
   assert.equal(run.done.length, 1);
@@ -150,9 +150,9 @@ test("the budget stops the run before a call whose largest cost would pass it", 
     made++;
     return call(true, 0, 0, null);
   };
-  const run = await grid([opus], 5, async (cell) => [
-    await budgeted(budget, cell.model, 100_000, unreported),
-    await budgeted(budget, cell.model, 100_000, unreported),
+  const run = await speedTest([opus], 5, async (setup) => [
+    await budgeted(budget, setup.model, 100_000, unreported),
+    await budgeted(budget, setup.model, 100_000, unreported),
   ]);
   assert.equal(made, 2);
   assert.equal(run.stopped, "budget");
@@ -163,8 +163,8 @@ test("the budget stops the run before a call whose largest cost would pass it", 
 test("a failed call is counted at its worst, so the budget still holds", async () => {
   const budget = new Budget(worstCost(opus.model, 100_000) * 1.5);
   let made = 0;
-  const run = await grid([opus], 3, async (cell) => [
-    await budgeted(budget, cell.model, 100_000, async () => {
+  const run = await speedTest([opus], 3, async (setup) => [
+    await budgeted(budget, setup.model, 100_000, async () => {
       made++;
       throw new Failure("overloaded");
     }),
@@ -183,7 +183,7 @@ test("a cost is counted at Haiku's long prices past 100,000 tokens of prompt", (
   assert.equal(callCost(opus.model, use(10, 2000, 0)).toFixed(6), expected.toFixed(6));
 });
 
-test("each cell's agent has its own ID and first line, no summary or model, within the cap", () => {
+test("each setup's agent has its own ID and first line, no summary or model, within the cap", () => {
   const mock = readFileSync(
     new URL("../../../agents/mock-interviewer.md", import.meta.url),
     "utf8",
@@ -193,7 +193,7 @@ test("each cell's agent has its own ID and first line, no summary or model, with
   const small = agentFor(mock, haiku, size(0), filler);
   assert.notEqual(agentId(haiku), agentId(opus));
   assert.match(small, new RegExp(`^id: ${agentId(haiku)}$`, "m"));
-  assert.match(small, /^---\nSpeed grid cell: claude-haiku-5-5 default small\.$/m);
+  assert.match(small, /^---\nSpeed test setup: claude-haiku-5-5 default small\.$/m);
   assert.doesNotMatch(small, /^(summary|model):/m);
   assert.equal(agentFor(mock, opus, size(260_000), filler).length, 260_000);
   assert.throws(() => agentFor(mock, opus, size(300_000), filler));
