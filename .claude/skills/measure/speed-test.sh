@@ -1,15 +1,12 @@
 #!/usr/bin/env bash
 # The speed test (speed-test.mts): Haiku, Sonnet and Opus at each prompt size and effort, several
 # conversations per setup, the setups taking turns; writes a new results file under docs/measurements/.
-# Starts its own database; a fake model service on MODEL_PORT (18190 unless set) and a voice on
-# VOICE_ADDR (127.0.0.1:18180) that record the earlier sessions a continued conversation carries,
-# for free; one model service per effort on the next ports (18191 the model's default, 18192 low),
-# and a voice per effort and model on the six ports after VOICE_ADDR's. Publishes a copy of the
-# mock interviewer for each setup, without its summary instruction, so ending a session starts no
-# summary call. Calls
-# the real model on your Claude login and draws from its usage limits (a full run takes an hour or
-# more), unless MODEL_PROVIDER=fake; MODEL_PROVIDER=claude-api runs only with --budget. Run `npm ci`
-# once first.
+# Starts its own database, a free fake model service (MODEL_PORT, 18190) and voice (VOICE_ADDR,
+# 127.0.0.1:18180) that record the earlier sessions a continued conversation carries, a model service
+# per effort (18191 default, 18192 low) and a voice per effort and model on the next six ports. Each
+# setup gets its own copy of the mock interviewer, without its summary instruction. Calls the real
+# model on your Claude login, drawing from its usage limits for an hour or more, unless
+# MODEL_PROVIDER=fake; MODEL_PROVIDER=claude-api runs only with --budget. Run `npm ci` once first.
 #   .claude/skills/measure/speed-test.sh [--count N] [--effort default|low] [--quick] [--sizes small,large,carried] [--turns N] [--budget DOLLARS]
 set -euo pipefail
 cd "$(dirname "$0")/../../.."

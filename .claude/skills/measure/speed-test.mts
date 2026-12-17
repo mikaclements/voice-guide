@@ -1,9 +1,7 @@
 // The speed test: for each effort, model and prompt size (a setup), conversations through voice's
-// own API, the setups taking turns, each an opening then the typed turns in speed-test.json. The
-// wait to first text and the share of each prompt read from cache come from the turns' stages.
-// The results file is written again after every conversation, so a run stopped partway keeps what
-// finished. speed-test.sh first writes each setup's agent with --agents DIR, then starts the
-// database, model services and voices.
+// own API, the setups taking turns, each an opening then the typed turns in speed-test.json; waits
+// and cache shares come from the turns' stages. The results file is rewritten after every
+// conversation, so a stopped run keeps what finished. speed-test.sh writes the agents first.
 //   node speed-test.mts [--count N] [--effort default|low] [--quick] [--sizes small,...] [--turns N] [--budget DOLLARS]
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
