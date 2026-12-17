@@ -1,7 +1,7 @@
 // The speed test: for each effort, model and prompt size (a setup), conversations through voice's
 // own API, the setups taking turns, each an opening then the typed turns in speed-test.json; waits
 // and cache shares come from the turns' stages. Then the memory test (memory-test.mts). The results
-// file is rewritten after every conversation, so a stopped run keeps what finished. speed-test.sh
+// file is rewritten after every conversation, so a stopped run keeps what finished. performance-test.sh
 // writes the agents first.
 //   node speed-test.mts [--count N] [--effort default|low] [--quick] [--sizes small,...] [--turns N] [--budget DOLLARS]
 //     [--speed-only | --memory-only] [--memory-count N] [--questions N] [--check-marker FILE]
@@ -45,7 +45,7 @@ const PRICES: Record<string, Price & { long?: Price }> = {
   "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.2 },
 };
 const CACHE_WRITE = 1.25;
-// The cap on a reply speed-test.sh gives the model services, which bounds what one call can cost.
+// The cap on a reply performance-test.sh gives the model services, which bounds what one call can cost.
 const MAX_OUTPUT_TOKENS = 1024;
 // The API route adds this room for thinking to the cap of a model whose thinking stays on.
 const THINKING_ROOM: Record<string, number> = { "claude-opus-5-5": 4_000 };
@@ -179,7 +179,7 @@ export async function runSpeedTest(
       try {
         c.calls = await converse(
           setup,
-          `speed-test-${run}-${setupName(setup).replaceAll(" ", "-")}-${index}`,
+          `performance-test-${run}-${setupName(setup).replaceAll(" ", "-")}-${index}`,
         );
       } catch (e) {
         c.failed = e instanceof Failure ? e.kind : "error";
@@ -233,7 +233,7 @@ export function renderResults(
   memory: string[] = [],
 ): string {
   const head = [
-    "# Model tests",
+    "# Performance test",
     "",
     `- Started: ${meta.started}`,
     `- Hardware: ${meta.hardware}`,
@@ -286,7 +286,7 @@ export function renderResults(
 export function createResultsFile(dir: string, stamp: string): string {
   mkdirSync(dir, { recursive: true });
   for (let n = 1; ; n++) {
-    const path = `${dir}/speed-test-${stamp}${n > 1 ? `-${n}` : ""}.md`;
+    const path = `${dir}/performance-test-${stamp}${n > 1 ? `-${n}` : ""}.md`;
     try {
       closeSync(openSync(path, "wx"));
       return path;
@@ -407,7 +407,7 @@ export async function stages(turnId: string, opening: boolean): Promise<Call> {
 }
 
 // The voice for each effort and model listens on its own port, counted up from the one filling
-// earlier sessions, in the order speed-test.sh starts them.
+// earlier sessions, in the order performance-test.sh starts them.
 export const voicePort = (setup: Setup) =>
   Number(env.VOICE_ADDR.split(":")[1]) +
   1 +
@@ -512,7 +512,7 @@ async function main() {
   const mock = readFileSync("agents/mock-interviewer.md", "utf8");
   const filler = data.filler.map((p: string) => readFileSync(p, "utf8")).join("\n\n");
   if (f.agents) {
-    // speed-test.sh publishes every setup's agent once, whichever setups a run then picks.
+    // performance-test.sh publishes every setup's agent once, whichever setups a run then picks.
     for (const setup of allSetups(EFFORTS, MODELS, data.sizes)) {
       const size = data.sizes.find((s: Size) => s.name === setup.size);
       writeFileSync(`${f.agents}/${agentId(setup)}.md`, agentFor(mock, setup, size, filler));
@@ -539,7 +539,7 @@ async function main() {
     return files;
   };
   if (f.replies) {
-    // speed-test.sh starts the recording's fake model service on these, before the run.
+    // performance-test.sh starts the recording's fake model service on these, before the run.
     return writeFileSync(f.replies, JSON.stringify(scriptedReplies(memoryFiles().conversation)));
   }
   const provider = process.env.MODEL_PROVIDER ?? "claude-subscription";
