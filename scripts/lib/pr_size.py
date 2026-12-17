@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Count a pull request's changed lines the way the size limit counts them.
 
-Added plus removed lines between the merge base and the head, leaving out lockfiles, binary files
+Added lines between the merge base and the head (removed lines don't count: a deletion is quick to review), leaving out lockfiles, binary files
 and files marked `linguist-generated` in .gitattributes. A docs-only change counts as 0. CI runs it
 on each pull request; one labelled `size-exception` (a label only a maintainer applies) skips it.
 
@@ -35,10 +35,10 @@ def counted_size(repo, base, head="HEAD"):
         raise RuntimeError(f"git diff {base}...{head} failed: {out.stderr.strip()}")
     rows = []
     for line in out.stdout.splitlines():
-        added, removed, path = line.split("\t", 2)
+        added, _removed, path = line.split("\t", 2)
         if added == "-" or os.path.basename(path) in LOCKFILES:
             continue
-        rows.append((int(added) + int(removed), path))
+        rows.append((int(added), path))
     if not rows or all(p.endswith(DOC_ENDINGS) for _, p in rows):
         return 0
     attrs = git(repo, "check-attr", "linguist-generated", "--", *[p for _, p in rows]).stdout
