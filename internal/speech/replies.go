@@ -48,11 +48,11 @@ func (r *replies) begin(ctx context.Context, m turnIn, received time.Time, said 
 	before := r.last
 	wait := before != nil && !before.released()
 	// The same request again while its turn is answered is the page
-	// retrying, not the user cutting in: it waits. One retry waits at
+	// retrying, not the user interrupting: it waits. One retry waits at
 	// a time, so retries can't take the places the user's turns need.
 	retry := wait && before.request == m.RequestID
 	// An opening is only ever the session's first turn, so one sent while another is taken is
-	// refused at once, never cutting in on it as the user's own turn would.
+	// refused at once, never interrupting it as the user's own turn would.
 	if m.Opening && wait && !retry {
 		r.s.tell(r.conn, out{Type: "refused", RequestID: m.RequestID.String(), Reason: reasonOpeningRefused, Detail: openingRefused})
 		return

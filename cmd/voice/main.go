@@ -163,7 +163,7 @@ const defaultPause = 200 * time.Millisecond
 // misjudges. A starting value.
 const defaultMaxWait = 3 * time.Second
 
-// defaultInterruptSpeech is how much of the user's speech over the agent cuts in: 0.2 s, so a
+// defaultInterruptSpeech is how much of the user's speech over the agent interrupts: 0.2 s, so a
 // single "Wait." stops the agent and a click or a breath doesn't. A starting value.
 const defaultInterruptSpeech = 200 * time.Millisecond
 

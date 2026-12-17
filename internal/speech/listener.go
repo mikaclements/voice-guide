@@ -2,7 +2,7 @@ package speech
 
 import "time"
 
-// Listening sets how speech notices the user speaking, pausing and cutting in.
+// Listening sets how speech notices the user speaking, pausing and interrupting.
 type Listening struct {
 	// Threshold is the probability from which a frame counts as speech.
 	Threshold float32
@@ -13,7 +13,7 @@ type Listening struct {
 	// turn is taken anyway.
 	MaxWait time.Duration
 	// InterruptSpeech is how much of the user's speech, counted in frames
-	// judged speech within one utterance with no pause, counts as cutting in on
+	// judged speech within one utterance with no pause, counts as interrupting
 	// the agent.
 	InterruptSpeech time.Duration
 	// MaxSpeech is the most audio one turn's speech may run to, pauses
@@ -32,7 +32,7 @@ const (
 	// noticedWait: the user has stayed quiet for the maximum wait.
 	noticedWait noticing = "waited"
 	// noticedHeld: frames judged speech in one utterance with no pause add up
-	// to the interrupt speech; whether that cuts in is the turn's to say.
+	// to the interrupt speech; whether that interrupts is the turn's to say.
 	noticedHeld noticing = "held"
 )
 
@@ -52,7 +52,7 @@ const recentAudio = 8 * ListenRate
 
 // listener notices, in one connection's audio, the user starting to speak,
 // pausing, staying quiet for the maximum wait, and speaking long enough to
-// cut in. Every length is counted in the audio itself, frame by frame, so
+// interrupt. Every length is counted in the audio itself, frame by frame, so
 // what is noticed doesn't depend on when the audio arrived.
 type listener struct {
 	detector Detector

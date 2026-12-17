@@ -131,7 +131,7 @@ type Settings struct {
 	MaxConnections int
 	// TextToSpeech names what speaks, for the turn's stage times.
 	TextToSpeech string
-	// Listening sets how the user is noticed speaking, pausing and cutting in.
+	// Listening sets how the user is noticed speaking, pausing and interrupting.
 	Listening Listening
 }
 

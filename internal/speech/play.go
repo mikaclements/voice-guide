@@ -38,7 +38,7 @@ func play(ctx context.Context, conn Connection, speech <-chan Packet, clock cloc
 				next = now
 			}
 			// ctx is checked again after the wait, which may return with both
-			// ready: no packet goes out once the user has cut in.
+			// ready: no packet goes out once the user has interrupted.
 			stopped = !clock.Until(ctx, next) || ctx.Err() != nil || conn.Play(packet.Opus, silence) != nil
 			if stopped {
 				p.stopped = clock.Now()

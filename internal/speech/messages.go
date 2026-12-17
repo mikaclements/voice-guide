@@ -28,7 +28,7 @@ type turnIn struct {
 // final once it is taken with them; a piece of the reply's text; how the turn
 // ended (done, lost, refused with a reason, or failed); then spoken, once its
 // audio has all played, or interrupted, with the reply's text as far as the
-// user heard it, when they cut in. Either of the last says, for a turn the
+// user heard it, when they interrupted. Either of the last says, for a turn the
 // user spoke, how long after their speech ended the reply's first audio went
 // out. How a turn ended, done or lost, says in screen_taken the last screen
 // message whose blocks went with a turn; screen_refused says screen message n

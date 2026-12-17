@@ -236,7 +236,7 @@ func savedAtLeast(t *testing.T, turns *sessionsfake.Turns, n int) []conversation
 }
 
 // slowWords makes each word of the reply 25 packets, half a second, so a test
-// can cut in early in its second phrase with time to spare on either side.
+// can interrupt early in its second phrase with time to spare on either side.
 const slowWords = 25
 
 func TestATurnSentWhileTheAgentSpeaksStopsItAndSavesWhatWasHeard(t *testing.T) {
@@ -250,7 +250,7 @@ func TestATurnSentWhileTheAgentSpeaksStopsItAndSavesWhatWasHeard(t *testing.T) {
 	c.Say(turnMessage(first, "Where should we start?"))
 	until(t, c, "done")
 	// "Tell me" has played and " about Harbourline." has begun: its first word isn't heard yet.
-	cutIn := playedAtLeast(t, c, 2*slowWords+5)
+	atInterrupt := playedAtLeast(t, c, 2*slowWords+5)
 	held.armed.Store(true)
 	c.Say(turnMessage(second, "Hold on."))
 
@@ -258,10 +258,10 @@ func TestATurnSentWhileTheAgentSpeaksStopsItAndSavesWhatWasHeard(t *testing.T) {
 	stopped := len(c.Played())
 	close(held.release)
 	if m := got[len(got)-1]; len(got) != 1 || m.RequestID != first.String() || m.Heard == nil || *m.Heard != "Tell me" {
-		t.Errorf("after cutting in got %+v, want only interrupted for the first turn, heard up to %q", got, "Tell me")
+		t.Errorf("after interrupting got %+v, want only interrupted for the first turn, heard up to %q", got, "Tell me")
 	}
-	if stopped-cutIn > 5 {
-		t.Errorf("%d packets played after cutting in, want the audio stopped at once: at most 5, 0.1s", stopped-cutIn)
+	if stopped-atInterrupt > 5 {
+		t.Errorf("%d packets played after interrupting, want the audio stopped at once: at most 5, 0.1s", stopped-atInterrupt)
 	}
 	if got := until(t, c, "spoken"); got[len(got)-1].RequestID != second.String() {
 		t.Errorf("then got %+v, want the second turn answered and spoken", got)
@@ -276,7 +276,7 @@ func TestATurnSentWhileTheAgentSpeaksStopsItAndSavesWhatWasHeard(t *testing.T) {
 }
 
 func TestATurnSentBeforeAnySoundIsTakenAfterTheFirstIsSavedWithNothingHeard(t *testing.T) {
-	// Each piece of the reply takes far longer than the test, so nothing is said before the user cuts in.
+	// Each piece of the reply takes far longer than the test, so nothing is said before the user interrupts.
 	h := newTurnHarness(t, &modelfake.Model{Pieces: replyPieces, Pace: time.Hour}, ttsfake.TextToSpeech{PacketsPerWord: 1})
 	c := h.connect(t)
 	first, second := uuid.NewV7(), uuid.NewV7()

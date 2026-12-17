@@ -124,7 +124,7 @@ type TurnRequest struct {
 	RequestID   uuid.UUID
 	Words       string
 	ScreenInput []ScreenInputBlock
-	// Interrupt, when closed, stops the reply: the user cut in. The turn is
+	// Interrupt, when closed, stops the reply: the user interrupted. The turn is
 	// saved answered with the text sent so far, unless the model had already
 	// failed, and the words are saved whenever it closes. A piece being handed
 	// to send as it closes may still arrive, so a caller that closes it drops
@@ -287,7 +287,7 @@ func saveContext(ctx context.Context, keep time.Duration) (context.Context, cont
 	}
 }
 
-// wordsOnly saves the words of a turn the user cut in on before the model was
+// wordsOnly saves the words of a turn the user interrupted before the model was
 // asked: no one would hear the reply, so the model isn't asked for one, and
 // the turn records only its prompt and save stages, the save timing both
 // writes, since no model runs alongside the first; one held stays in flight.

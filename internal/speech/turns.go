@@ -93,7 +93,7 @@ func (s *Service) serve(c access.Caller, session uuid.UUID, voice voiceSettings,
 
 // runTurn answers one turn: the reply's text goes to the browser as it arrives,
 // and to text-to-speech, whose audio is played as it is made, until the
-// reply ends or the user cuts in. It releases run for the next turn once the
+// reply ends or the user interrupts. It releases run for the next turn once the
 // turn is saved, as far as it was heard, and its last message has gone.
 // said is the turn as speech heard it, when the user spoke it. A spoken turn
 // stays in flight until its reply reaches the user; if the user talks on before
@@ -241,7 +241,7 @@ func (s *Service) reached(speaking context.Context, conn Connection, run *turnRu
 }
 
 // forward returns what TakeTurn calls with each piece of the reply: it goes
-// to the page and to text-to-speech, unless the user has cut in or talked
+// to the page and to text-to-speech, unless the user has interrupted or talked
 // on, since a piece on its way as they did is neither shown nor said.
 func (s *Service) forward(speaking context.Context, conn Connection, run *turnRun, request string, text chan<- string, firstText *time.Time) func(string) {
 	return func(piece string) {

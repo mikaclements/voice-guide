@@ -267,9 +267,9 @@ func (f finishesAfterRead) Finished(ctx context.Context, workspace, session uuid
 	return saved, err
 }
 
-// A turn cut in on before the model was asked never asks it, so the moment
+// A turn interrupted before the model was asked never asks it, so the moment
 // between its prompt and its save is right after the prompt reads the turns.
-func TestATurnCutInOnBeforeTheModelWhosePromptLacksATurnThatFinishedMeanwhileIsRefused(t *testing.T) {
+func TestATurnInterruptedBeforeTheModelWhosePromptLacksATurnThatFinishedMeanwhileIsRefused(t *testing.T) {
 	h := newServiceOverFakes(t)
 	s, _ := h.start(t, caller, keeperID, uuid.NewV7())
 	ctx := context.Background()
@@ -400,7 +400,7 @@ func TestASaveAfterATurnThatEndedEarlyGetsOnlyTheTimeKeptForIt(t *testing.T) {
 	const kept = 5 * time.Second // the time kept for saving under a minute's turn deadline
 	cutBefore := make(chan struct{})
 	close(cutBefore)
-	for name, interrupt := range map[string]<-chan struct{}{"an answered turn": nil, "a turn cut in on before the model was asked": cutBefore} {
+	for name, interrupt := range map[string]<-chan struct{}{"an answered turn": nil, "a turn interrupted before the model was asked": cutBefore} {
 		t.Run(name, func(t *testing.T) {
 			h := newServiceOverFakes(t)
 			var save saveTimes
@@ -421,7 +421,7 @@ func TestASaveAfterATurnThatEndedEarlyGetsOnlyTheTimeKeptForIt(t *testing.T) {
 
 // The user's words are saved whenever the interrupt comes, so a caller gone
 // once they are saved still leaves the turn ended, within the time kept.
-func TestATurnCutInOnBeforeTheModelIsEndedEvenOnceTheCallerHasGone(t *testing.T) {
+func TestATurnInterruptedBeforeTheModelIsEndedEvenOnceTheCallerHasGone(t *testing.T) {
 	const kept = 5 * time.Second // the time kept for saving under a minute's turn deadline
 	h := newServiceOverFakes(t)
 	ctx, leave := context.WithCancel(context.Background())
@@ -496,7 +496,7 @@ func TestAnInterruptStopsTheReplyAndSavesTheTurnAnsweredWithTheTextSoFar(t *test
 	}
 }
 
-// failsThenInterrupted fails the reply, then has the user cut in before the
+// failsThenInterrupted fails the reply, then has the user interrupt before the
 // reply is over.
 type failsThenInterrupted struct{ interrupt chan struct{} }
 
@@ -541,7 +541,7 @@ func TestAnInterruptBeforeTheReplyStartsStillSavesTheWords(t *testing.T) {
 	if saved := h.turns.All(); err != nil || len(saved) != 1 || saved[0].Words != r.Words || saved[0].Status != conversation.TurnAnswered || turn.Reply != "" {
 		t.Errorf("TakeTurn = %+v, %v; saved %+v; want the words saved, answered with no reply", turn, err, saved)
 	}
-	// Cut, so the model learns the user cut in rather than that it said nothing.
+	// Cut, so the model learns the user interrupted rather than that it said nothing.
 	if got, err := h.svc.Interrupted(context.Background(), turn, 0); err != nil || got.Status != conversation.TurnCut || h.turns.All()[0].Status != conversation.TurnCut {
 		t.Errorf("Interrupted = %+v, %v; want a turn with no reply cut with nothing heard", got, err)
 	}
@@ -632,7 +632,7 @@ func TestATurnALaterTurnFollowedIsNotCut(t *testing.T) {
 	}
 }
 
-func TestATurnCutInOnBeforeTheModelIsAskedNeverAsksIt(t *testing.T) {
+func TestATurnInterruptedBeforeTheModelIsAskedNeverAsksIt(t *testing.T) {
 	h := newServiceOverFakes(t)
 	s, _ := h.start(t, caller, keeperID, uuid.NewV7())
 	interrupt := make(chan struct{})
@@ -653,7 +653,7 @@ func TestATurnCutInOnBeforeTheModelIsAskedNeverAsksIt(t *testing.T) {
 	}
 }
 
-func TestAReplyCutInOnBeforeTheModelFinishedButHeardToItsLastWordIsStillCut(t *testing.T) {
+func TestAReplyInterruptedBeforeTheModelFinishedButHeardToItsLastWordIsStillCut(t *testing.T) {
 	h := newServiceOverFakes(t)
 	s, _ := h.start(t, caller, keeperID, uuid.NewV7())
 	r, send, _ := interruptAfterFirstPiece(turnIn(s.ID, "Where is the ferry?"))
@@ -675,7 +675,7 @@ func TestAReplyCutInOnBeforeTheModelFinishedButHeardToItsLastWordIsStillCut(t *t
 
 // doneAsInterrupted sends one piece, then, once the interrupt has closed, puts
 // its final Done where the turn will find it, as a model that finished just
-// as the user cut in does.
+// as the user interrupted would.
 type doneAsInterrupted struct {
 	interrupt <-chan struct{}
 	queued    chan struct{}
@@ -697,7 +697,7 @@ func (m *doneAsInterrupted) Reply(ctx context.Context, _ conversation.ModelReque
 	return events
 }
 
-func TestAReplyTheModelFinishedAsTheUserCutInIsNotUnfinished(t *testing.T) {
+func TestAReplyTheModelFinishedAsTheUserInterruptedIsNotUnfinished(t *testing.T) {
 	h := newServiceOverFakes(t)
 	model := &doneAsInterrupted{}
 	svc := h.instance(model)
@@ -742,7 +742,7 @@ func (m *endsAsInterrupted) Reply(ctx context.Context, _ conversation.ModelReque
 	return events
 }
 
-func TestAReplyTheModelLetGoOfAsTheUserCutInIsUnfinishedNotLost(t *testing.T) {
+func TestAReplyTheModelLetGoOfAsTheUserInterruptedIsUnfinishedNotLost(t *testing.T) {
 	h := newServiceOverFakes(t)
 	model := &endsAsInterrupted{}
 	svc := h.instance(model)
@@ -803,7 +803,7 @@ func (s stopSeenAtSave) Finish(ctx context.Context, t conversation.Turn) error {
 }
 
 // A model stopped only after the save would write on meanwhile, for nobody.
-func TestACutInStopsTheModelBeforeTheTurnIsSaved(t *testing.T) {
+func TestAnInterruptStopsTheModelBeforeTheTurnIsSaved(t *testing.T) {
 	h := newServiceOverFakes(t)
 	model := &writesOn{}
 	var stopped bool
@@ -818,7 +818,7 @@ func TestACutInStopsTheModelBeforeTheTurnIsSaved(t *testing.T) {
 
 // The turn started the model's reply, so it waits for the reply to end
 // rather than leave it running, and sends on nothing the model sent after
-// the user cut in.
+// the user interrupted.
 func TestATurnReturnsOnlyOnceTheModelLetsGoOfItsReply(t *testing.T) {
 	h := newServiceOverFakes(t)
 	model := &writesOn{}
@@ -856,9 +856,9 @@ func TestASaveThatFailsNamesTheTurnAndWhyItsReplyEnded(t *testing.T) {
 		interrupt <-chan struct{}
 		why       string
 	}{
-		"a reply the model finished":                  {"", nil, ""},
-		"a reply the model failed":                    {"overloaded", nil, " (the model's reply failed: overloaded)"},
-		"a turn cut in on before the model was asked": {"", cutBefore, ""},
+		"a reply the model finished":                    {"", nil, ""},
+		"a reply the model failed":                      {"overloaded", nil, " (the model's reply failed: overloaded)"},
+		"a turn interrupted before the model was asked": {"", cutBefore, ""},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {

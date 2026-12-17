@@ -25,11 +25,11 @@ type sent struct {
 }
 
 // heard returns how many bytes of the reply's text the user had heard when
-// their word came, at cutIn: every phrase whose packets had all gone out by
+// their word came, at interruptedAt: every phrase whose packets had all gone out by
 // heardBy, then the share of the phrase playing, back to the end of its last
 // whole word. It errs short: a word half heard isn't counted.
-func heard(packets []sent, cutIn time.Time, roundTrip time.Duration) int {
-	by := heardBy(cutIn, roundTrip)
+func heard(packets []sent, interruptedAt time.Time, roundTrip time.Duration) int {
+	by := heardBy(interruptedAt, roundTrip)
 	last := -1
 	for i, p := range packets {
 		if p.at.After(by) {

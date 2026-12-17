@@ -15,7 +15,7 @@ type turnRun struct {
 	interrupted   chan struct{}
 	stopSpeaking  context.CancelFunc
 	interruptOnce sync.Once
-	at            time.Time // when the user cut in; set before interrupted is closed
+	at            time.Time // when the user interrupted; set before interrupted is closed
 	free          chan struct{}
 	freeOnce      sync.Once
 
@@ -34,7 +34,7 @@ type turnRun struct {
 
 // stopForTalkOn stops the reply as the user talks on, having begun to speak at
 // began, before they could hear any of it, unless the turn has been settled,
-// released or cut in on. tell tells the page, before any more of the reply's
+// released or interrupted. tell tells the page, before any more of the reply's
 // text can reach it. It says whether it stopped the reply.
 func (r *turnRun) stopForTalkOn(began time.Time, roundTrip time.Duration, tell func()) bool {
 	r.mu.Lock()
@@ -110,7 +110,7 @@ func (r *turnRun) sound(at time.Time) bool {
 }
 
 // show tells the page a piece of the reply's text with tell, unless the user
-// has cut in or talked on, and says whether it did.
+// has interrupted or talked on, and says whether it did.
 func (r *turnRun) show(tell func()) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -151,7 +151,7 @@ func (r *turnRun) interrupt(at time.Time) {
 	})
 }
 
-// interruptedAt returns when the user cut in, if they have.
+// interruptedAt returns when the user interrupted, if they have.
 func (r *turnRun) interruptedAt() (time.Time, bool) {
 	select {
 	case <-r.interrupted:

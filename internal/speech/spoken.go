@@ -118,7 +118,7 @@ func newSpokenTurns(s *Service, conn Connection, session uuid.UUID, r *replies) 
 }
 
 // listen hears the connection's microphone until ctx ends, handing each turn the user speaks to r,
-// which begins it, and cutting in on the reply reaching the user when they speak over it.
+// which begins it, and interrupting the reply reaching the user when they speak over it.
 func (s *Service) listen(ctx context.Context, conn Connection, session uuid.UUID, r *replies) {
 	st := newSpokenTurns(s, conn, session, r)
 	defer st.stop()
@@ -268,7 +268,7 @@ func (st *spokenTurns) pause(ctx context.Context, e event) {
 // failed says whether speech-to-text couldn't hear one of the turn's utterances in full.
 func (t *spokenTurn) failed() bool { return len(t.lost) > 0 }
 
-// passOver lets go of speech over the agent that never cut in, a click or a cough too short to be
+// passOver lets go of speech over the agent that never interrupted, a click or a cough too short to be
 // held, its speech ending at end: it isn't a turn, and the page was never told of it. Its open
 // utterance is dropped, so speech-to-text works out no final text for it.
 func (st *spokenTurns) passOver(end int64) {
