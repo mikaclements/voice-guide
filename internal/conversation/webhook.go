@@ -24,9 +24,7 @@ import (
 )
 
 // DeliveryJob is the kind of background job that posts an ended session to
-// its workspace's webhook. Ending a session queues one in the same write,
-// when the workspace has a webhook, to run once the session's summary job is
-// done or has failed for good, so it carries the summary when there is one.
+// its workspace's webhook, once the session's summary job is done or failed.
 const DeliveryJob = "session_delivery"
 
 // DeliveryArgs are a delivery job's inputs, as ending a session queues them:
@@ -62,9 +60,7 @@ type Webhooks interface {
 	Stop(ctx context.Context, workspace uuid.UUID, url string) error
 }
 
-// Poster posts deliveries to products' servers. It is a port with one real
-// implementation so the network stays out of the core's tests; what is signed
-// and how is decided here, as part of what products verify.
+// Poster posts deliveries to products' servers.
 type Poster interface {
 	// Post sends d's body to its URL with its headers as given, and returns
 	// the HTTP status the product's server answered, or an error when it
@@ -107,8 +103,7 @@ func signed(secret WebhookSecret, id string, at time.Time, body []byte) (map[str
 // base64, the form products' verifying code reads as it is.
 const webhookSecretPrefix = "whsec_"
 
-// webhookSecretBytes is a secret's randomness: 256 bits, the size of the
-// HMAC-SHA256 key it signs with, so it can't be guessed.
+// webhookSecretBytes is 256 bits: the size of an HMAC-SHA256 key.
 const webhookSecretBytes = 32
 
 // redactedSecret is how a webhook secret shows itself everywhere but Reveal.
@@ -154,8 +149,7 @@ func makeWebhookSecret() WebhookSecret {
 	return NewWebhookSecret(webhookSecretPrefix + base64.StdEncoding.EncodeToString(random))
 }
 
-// maxWebhookURL bounds a webhook URL, in characters: room for any address a
-// product's server answers at, while a URL stays an address. A round guess.
+// maxWebhookURL bounds a webhook URL, in characters: a round guess.
 const maxWebhookURL = 2000
 
 // ErrWebhookURL reports a webhook URL that isn't an https address with a
@@ -167,10 +161,8 @@ var ErrNoWebhook = errors.New("the workspace has no webhook")
 
 // SetWebhook sets where the workspace's product hears that its sessions
 // ended, starting deliveries again if a 410 Gone stopped them. The first
-// time, it makes the secret deliveries are signed with and returns it, the
-// only time it is seen; a URL changed later keeps its secret. Deliveries go
-// over https, so no one between voice-guide and the product reads them; plain
-// http is taken only for this machine, for a product run beside voice-guide.
+// time, it makes the secret and returns it, the only time it is seen; a URL
+// changed later keeps its secret. Plain http is taken only for this machine.
 func SetWebhook(ctx context.Context, webhooks Webhooks, workspace uuid.UUID, rawURL string) (WebhookSecret, bool, error) {
 	if err := checkWebhookURL(rawURL); err != nil {
 		return WebhookSecret{}, false, err
@@ -228,9 +220,7 @@ func RotateWebhookSecret(ctx context.Context, webhooks Webhooks, workspace uuid.
 }
 
 // ErrWebhookStopped reports a delivery not made because its workspace's
-// webhook is stopped: its product's server answered 410 Gone, to this
-// delivery or an earlier one. Posting it again would change nothing until the
-// URL is set again, so its job fails at once.
+// webhook is stopped, after a 410 Gone; its job fails at once.
 var ErrWebhookStopped = errors.New("deliveries to the webhook are stopped")
 
 // Deliveries posts each ended session to its workspace's webhook.
@@ -240,8 +230,7 @@ type Deliveries struct {
 	webhooks    Webhooks
 	userContext *usercontext.Service
 	poster      Poster
-	// now is the clock each attempt is timed and signed by: the system's, or
-	// a test's.
+	// now is the clock each attempt is timed and signed by.
 	now func() time.Time
 }
 
@@ -253,15 +242,11 @@ func NewDeliveries(sessions Sessions, turns Turns, webhooks Webhooks, userContex
 }
 
 // Deliver posts the user's ended session to its workspace's webhook, built
-// now, so turns saved after the end, such as a reply cut where the user
-// stopped hearing it, are in it; each attempt goes to the URL and is signed
-// with the secret the webhook has then. It does nothing for a workspace with
-// no webhook, and one whose URL no longer meets the rule SetWebhook checks is
-// ErrWebhookURL. A 2xx answer delivers it; a 410 Gone stops deliveries to the
-// webhook, and that and a webhook stopped already are ErrWebhookStopped; any
-// other answer, or none, is an error, to be tried again: a product's server
-// that refuses a delivery now, mid-deploy or before it holds a rotated
-// secret, may take it later.
+// now, so turns saved after the end are in it, to the URL and signed with the
+// secret the webhook has then. It does nothing for a workspace with no
+// webhook; a URL no longer meeting SetWebhook's rule is ErrWebhookURL. A 2xx
+// delivers it; a 410 Gone stops the webhook, and that and a webhook stopped
+// already are ErrWebhookStopped; any other answer, or none, is retried.
 func (d *Deliveries) Deliver(ctx context.Context, workspace, user uuid.UUID, args DeliveryArgs) error {
 	webhook, found, err := d.webhooks.Webhook(ctx, workspace)
 	switch {
@@ -396,12 +381,7 @@ type turnJSON struct {
 	Cut   bool   `json:"cut"`
 }
 
-// maxDeliveryBody bounds a delivery's body, in bytes, so a session of any
-// length posts a body a product's server takes: at about 1 KB a turn (a
-// spoken answer and a reply of a few sentences, with their JSON) and a turn
-// every half minute, some two hours of conversation, while staying well under
-// the 1 MiB that web servers commonly accept by default. A round guess,
-// checked once products receive real sessions.
+// maxDeliveryBody bounds a delivery's body: a round guess well under 1 MiB.
 const maxDeliveryBody = 256 << 10
 
 // deliveryBody encodes d with as many of turns as fit within limit bytes,
@@ -435,8 +415,7 @@ func deliveryBody(d deliveryJSON, turns []turnJSON, limit int) ([]byte, error) {
 }
 
 // encodeJSON encodes v as compact JSON, leaving <, > and & as they are: the
-// body is read by a server, never put in a page, and escaping them would
-// only make it longer.
+// body is read by a server, never put in a page.
 func encodeJSON(v any) ([]byte, error) {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)

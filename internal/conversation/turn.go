@@ -45,8 +45,7 @@ type Turn struct {
 }
 
 // SettleBy is when a turn TakeTurn held in flight must be settled or taken
-// back: its reply's deadline, so the turn still ends within the turn deadline,
-// after which the session's next turn may start without it.
+// back: its reply's deadline, so the turn still ends within the turn deadline.
 func (t Turn) SettleBy() time.Time { return t.settleBy }
 
 // HeardReply is the part of the reply the user heard: all of it, unless the
@@ -73,19 +72,14 @@ const (
 // Turns keeps the turns of sessions.
 type Turns interface {
 	// Start saves t in flight as its session's next turn and returns its
-	// number. after is the number of the last finished turn the prompt was
-	// built on, 0 for none. It returns ErrTurnInFlight while the session has
-	// another turn in flight that started less than deadline ago, or once a
-	// turn after `after` has finished, so no turn is answered without the one
-	// before it; a turn in flight for longer was cut off, and is saved lost.
-	// It returns ErrOpeningRefused for an opening once the session has any
-	// turn, so an opening is only ever turn 1.
-	// It returns ErrTurnRepeated for a request ID the session already used,
-	// and ErrSessionEnded once the session has ended: an end and a start at
-	// once are taken in some order, so a turn that starts is in flight when
-	// the end lands, never after it, and a retry of a turn the session took
-	// before it ended is answered as a repeat would be. A turn starting marks
-	// its session active.
+	// number; after is the last finished turn the prompt was built on, 0 for
+	// none. It returns ErrTurnInFlight while another turn started less than
+	// deadline ago is in flight, or once a turn after `after` has finished;
+	// one in flight for longer is saved lost. It returns ErrOpeningRefused
+	// for an opening once the session has any turn, ErrTurnRepeated for a
+	// used request ID, and ErrSessionEnded once the session has ended: a turn
+	// that starts is in flight when an end lands, never after it. A turn
+	// starting marks its session active.
 	Start(ctx context.Context, t Turn, after int, deadline time.Duration) (int, error)
 	// Finish saves how the turn in flight ended: its status and reply. It
 	// refuses a turn a later turn of the session has followed.
@@ -147,8 +141,7 @@ type TurnRequest struct {
 }
 
 // ErrNoSuchSession reports a session the caller can't use: missing, or
-// another workspace's or user's, all alike, so a caller learns nothing about
-// sessions outside its reach.
+// another workspace's or user's, alike.
 var ErrNoSuchSession = errors.New("no such session")
 
 // ErrTurnInFlight reports a turn sent while the session answers another, or
@@ -159,8 +152,7 @@ var ErrTurnInFlight = errors.New("the session has a turn in flight")
 var ErrTurnRepeated = errors.New("the request ID already took a turn in the session")
 
 // ErrOpeningRefused reports an opening the session can't take: it already
-// has a turn, or its agent version waits for the user. The agent doesn't
-// open, and the caller has nothing to do.
+// has a turn, or its agent version waits for the user.
 var ErrOpeningRefused = errors.New("the agent doesn't open this session")
 
 // ErrWordsUnusable reports words a turn can't take, saying why.
@@ -169,20 +161,14 @@ var ErrWordsUnusable = errors.New("the words can't be used")
 // ErrWordsTooLong reports words over the character limit.
 var ErrWordsTooLong = errors.New("the words are over the limit")
 
-// saveTime is kept back from the end of a turn's deadline for saving how the
-// turn ended, so a reply that runs to the deadline is still saved within it;
-// half of a deadline shorter than twice this. A save is one row update, which
-// takes milliseconds, so 5s is a wide margin: a round guess.
+// saveTime is kept from a turn's deadline to save its end: a round guess.
 const saveTime = 5 * time.Second
 
 // TakeTurn answers the user's words in one of their sessions, calling send
 // with each piece of the reply as it arrives, and returns the turn as saved.
-// The words are saved alongside the model call, the reply exactly as sent, so
-// the next turn's prompt holds the model's own words; a reply the model
-// didn't finish is saved as lost, with the text sent so far, and returned
-// with a *ReplyFailedError. The turn ends within the turn deadline, after
-// which the session's next turn may start without it. A turn the request
-// holds is returned still in flight, how it ended not yet saved.
+// A reply the model didn't finish is saved lost, with the text sent so far,
+// and returned with a *ReplyFailedError. The turn ends within the turn
+// deadline. A turn the request holds is returned in flight, its end unsaved.
 func (s *Service) TakeTurn(ctx context.Context, c access.Caller, r TurnRequest, send func(text string)) (Turn, error) {
 	keep := min(saveTime, s.settings.TurnDeadline/2)
 	ctx, cancel := context.WithTimeout(ctx, s.settings.TurnDeadline-keep)
@@ -257,12 +243,10 @@ func (s *Service) TakeTurn(ctx context.Context, c access.Caller, r TurnRequest, 
 	return turn, reply.failed
 }
 
-// endedFor says why a turn with requestID is refused in the ended session.
-// A retry of a turn taken just before the end is answered as a repeat
-// would be: ErrTurnInFlight while that turn is still in flight, as the
-// caller hears for any repeat of a turn in flight, and ErrTurnRepeated once
-// it has finished, so the caller counts it as taken. Otherwise it is
-// ErrSessionEnded.
+// endedFor says why a turn with requestID is refused in the ended session: a
+// retry of a turn taken just before the end gets ErrTurnInFlight while that
+// turn is in flight and ErrTurnRepeated once it has finished, as a repeat
+// would; otherwise ErrSessionEnded.
 func (s *Service) endedFor(ctx context.Context, session Session, requestID uuid.UUID) error {
 	status, found, err := s.turns.ForRequest(ctx, session.Workspace, session.ID, requestID)
 	switch {
@@ -359,12 +343,10 @@ func (s *Service) Settle(ctx context.Context, t Turn) (Turn, error) {
 	return t, nil
 }
 
-// TakeBack takes back turn t, held in flight by its request, when the user
-// talked on before any of its reply reached them: it is removed, as if never
-// taken, so their words, all of them, are taken as one turn in its place, and
-// no prompt holds a reply nobody heard. Nothing else can have started in the
-// session meanwhile, one turn being in flight at a time. The write runs even
-// once the caller has gone, within the same short deadline as saving a cut.
+// TakeBack removes turn t, held in flight by its request, as if never taken,
+// when the user talked on before any of its reply reached them. The write
+// runs even once the caller has gone, within the same short deadline as
+// saving a cut.
 func (s *Service) TakeBack(ctx context.Context, t Turn) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cutWrite)
 	defer cancel()
@@ -374,23 +356,16 @@ func (s *Service) TakeBack(ctx context.Context, t Turn) error {
 	return nil
 }
 
-// cutWrite bounds saving where a reply was cut, which the session's next turn
-// waits for. It is one row update, milliseconds on a healthy database, so 2s
-// only stops a stalled one from holding the next turn: a round guess.
+// cutWrite bounds saving where a reply was cut: a round guess.
 const cutWrite = 2 * time.Second
 
 // Interrupted saves that the user heard only the first heard bytes of turn
-// t's reply, as TakeTurn returned it, and returns the turn as saved. The whole
-// reply is kept; later prompts hold only the part heard. A point inside a
-// character moves back to its start. A reply heard to its last word, trailing
-// space aside, is left as it was, unless the interrupt came before the model
-// finished it, when it is cut with all of it heard. A reply the model
-// failed to finish is left as it was, lost. A turn interrupted before any
-// reply is cut with nothing heard, so the model learns the user cut in
-// rather than that it said nothing.
-// Call it before the session's next turn, whose prompt must not show the
-// model words the user never heard. The write runs even once the caller has
-// gone, within its own short deadline.
+// t's reply, as TakeTurn returned it, and returns the turn as saved; later
+// prompts hold only the part heard. A point inside a character moves back to
+// its start. A reply heard to its last word, trailing space aside, is left as
+// it was unless Unfinished, and so is a failed one; a turn interrupted before
+// any reply is cut with nothing heard. Call it before the session's next
+// turn. The write runs even once the caller has gone, within its own deadline.
 func (s *Service) Interrupted(ctx context.Context, t Turn, heard int) (Turn, error) {
 	spoken := len(strings.TrimRightFunc(t.Reply, unicode.IsSpace))
 	if t.Status != TurnAnswered {
@@ -441,8 +416,7 @@ func (s *Service) prompt(ctx context.Context, session Session, r TurnRequest) (P
 	if err != nil {
 		return Prompt{}, 0, "", fmt.Errorf("read the session's turns: %w", err)
 	}
-	// A repeat of a finished turn is refused before the model is asked, so it costs no model call
-	// and leaves the session's model process for the next real turn. The unique key on the
+	// A repeat of a finished turn is refused before the model is asked; the unique key on the
 	// request ID still refuses a repeat that races the first.
 	for _, t := range saved {
 		if t.RequestID == r.RequestID {
@@ -466,10 +440,6 @@ func (s *Service) prompt(ctx context.Context, session Session, r TurnRequest) (P
 
 // carriedTranscript renders the turns of the sessions the session carries, as
 // saved now: a turn of theirs still in flight when it started joins once saved.
-// A session that continues a conversation carries the conversation's sessions
-// that started before it, the same ones every turn, since a later session
-// joins the conversation only by continuing this one, with its agent, which
-// ends it.
 func (s *Service) carriedTranscript(ctx context.Context, session Session) (string, error) {
 	if session.Continues != uuid.Nil() {
 		turns, err := s.turns.ConversationBefore(ctx, session.Workspace, session.User, session.ConversationID, session.ID, s.settings.CarriedChars)

@@ -15,20 +15,13 @@ import (
 	"github.com/mikaclements/voice-guide/internal/conversation"
 )
 
-// Deadline bounds one attempt, from connecting to the answer's status: a
-// product's server should answer at once and do its work afterwards, so 15 s
-// leaves room for a slow start while a run, bounded at 30 s, still reads the
-// session and saves how the attempt ended around it. A round guess.
+// Deadline bounds one attempt, from connecting to the status: a round guess.
 const Deadline = 15 * time.Second
 
-// connectTimeout bounds connecting, within Deadline: a server that takes
-// longer to accept a connection is down or unreachable, and giving up after 5 s
-// frees the worker for the next delivery 10 s sooner. A round guess, well past
-// a connection's round trip across the world.
+// connectTimeout bounds connecting, within Deadline: a round guess.
 const connectTimeout = 5 * time.Second
 
-// drainBytes bounds how much of an answer's body is read, only so its
-// connection can be used again; the body itself is never looked at.
+// drainBytes bounds the answer's body read, only to reuse the connection.
 const drainBytes = 64 << 10
 
 // The errors name no address: a URL can hold a secret of the product's, and

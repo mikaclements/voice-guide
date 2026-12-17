@@ -1,6 +1,5 @@
-// Package http reaches the model service over HTTP: conversation's model adapter. It
-// asks for one reply per request and reads the reply's events, one JSON object
-// per line, as they stream in.
+// Package http reaches the model service over HTTP: conversation's model
+// adapter, reading each reply's events, one JSON object per line.
 package http
 
 import (
@@ -18,12 +17,7 @@ import (
 	"github.com/mikaclements/voice-guide/internal/conversation"
 )
 
-// maxLineBytes bounds one event of a reply. A text event holds a few words of
-// a spoken reply, or a structured answer whole, as the subscription sends a
-// summary with data: the summary's data of at most 64 KiB, which escaping as
-// the event's text can at most double, and its text; the final event holds a
-// few numbers. A longer line means a broken stream, and reading on would only
-// fill memory.
+// maxLineBytes bounds one event: derived from 64 KiB of summary data, escaped.
 const maxLineBytes = 256 << 10
 
 // Model asks the model service for replies.
@@ -122,9 +116,8 @@ func wholeLines(data []byte, atEOF bool) (int, []byte, error) {
 	return bufio.ScanLines(data, atEOF)
 }
 
-// kindOf says why a reply failed, from the model service's closed set. A kind
-// outside it, or none, is unknown, so voice never acts on a reason it doesn't
-// know.
+// kindOf says why a reply failed, from the model service's closed set; a kind
+// outside it, or none, is unknown.
 func kindOf(kind string) conversation.ModelErrorKind {
 	switch k := conversation.ModelErrorKind(kind); k {
 	case conversation.ModelRateLimited, conversation.ModelQuota, conversation.ModelOverloaded, conversation.ModelUnavailable,
@@ -134,10 +127,9 @@ func kindOf(kind string) conversation.ModelErrorKind {
 	return conversation.ModelUnknown
 }
 
-// refused says why the model service refused a request: at its own cap of
-// replies at once (busy), which moments may clear; overloaded otherwise; a conversation grown past
-// its size limit, which only shortening the conversation fixes; or a request
-// it can't take, which no retry fixes.
+// refused says why the model service refused a request: busy at its own cap,
+// which moments may clear; overloaded; a conversation past its size limit,
+// which only shortening fixes; or a request no retry fixes.
 func refused(resp *http.Response) conversation.ModelErrorKind {
 	status := resp.StatusCode
 	switch {
@@ -231,10 +223,8 @@ type reportJSON struct {
 	} `json:"timing"`
 }
 
-// reportOf reads the report in a done event's line. A report that doesn't
-// read, or lacks who answered or the total time every report holds, is left
-// out, never the reply it ends: the reply arrived whole, and no report shows
-// it unmeasured rather than measured wrong.
+// reportOf reads the report in a done event's line; one that doesn't read, or
+// lacks who answered or the total time, is left out, never the reply it ends.
 func reportOf(line []byte) *conversation.ModelReport {
 	var e reportJSON
 	if json.Unmarshal(line, &e) != nil || e.Provider == "" || e.Model == "" || e.Timing.TotalMS == nil {

@@ -79,11 +79,9 @@ func (s *server) listAgents(w http.ResponseWriter, r *http.Request, c access.Cal
 	s.api.Reply(w, r, http.StatusOK, "application/json", body)
 }
 
-// bodyLimit bounds a request's body, so a caller can't make the server read
-// more, while always fitting the request's limit in characters: a character
-// outside the basic plane escaped in JSON takes 12 bytes, plus room for the
-// rest of the request. The character limit itself is checked once the body is
-// read.
+// bodyLimit bounds a request's body while always fitting the request's limit
+// in characters: a character escaped in JSON takes up to 12 bytes, plus room
+// for the rest; the character limit is checked once the body is read.
 func bodyLimit(chars int) int64 {
 	return 12*int64(chars) + 64<<10
 }
@@ -141,9 +139,8 @@ func (s *server) sessionReply(session conversation.Session) sessionJSON {
 }
 
 // startSession starts a session, or returns the one the same request ID
-// started: 201 for a new session, 200 for a repeat, so a client that retries
-// after a lost reply gets the same answer. Each reply carries a fresh ticket
-// for the session, issued then, which expires when the session's first did.
+// started: 201 for a new session, 200 for a repeat. Each reply carries a fresh
+// ticket, which expires when the session's first did.
 func (s *server) startSession(w http.ResponseWriter, r *http.Request, c access.Caller) {
 	var in startJSON
 	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, bodyLimit(s.svc.SessionContextLimit()))).Decode(&in)
@@ -239,10 +236,8 @@ func (s *server) startSession(w http.ResponseWriter, r *http.Request, c access.C
 }
 
 // endSession ends a session and answers 200 with it, ended; ending it again
-// answers the same, so a client that retries after a lost reply gets the same
-// answer. The browser ends its session with its ticket, the product's server
-// any session of its workspace with its key. The session stays, to be read
-// and resumed.
+// answers the same. The browser ends its session with its ticket, the
+// product's server any session of its workspace with its key.
 func (s *server) endSession(w http.ResponseWriter, r *http.Request, c access.Caller) {
 	id, ok := s.api.PathID(w, r, "id", "no such session")
 	if !ok {
@@ -273,8 +268,7 @@ type continuedAlreadyJSON struct {
 }
 
 // The problem types, for errors a client must tell apart from another with
-// the same status. A client compares the type as sent; resolved against the
-// API's address, each names where its documentation is to be served.
+// the same status; a client compares the type as sent.
 const (
 	sessionContextMismatch = "/v1/problems/session-context-mismatch"
 	requestReused          = "/v1/problems/request-reused"

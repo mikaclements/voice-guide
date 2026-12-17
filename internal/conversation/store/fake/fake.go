@@ -81,10 +81,8 @@ func (f *Sessions) ForRequest(_ context.Context, workspace, user, requestID uuid
 	return s, ok, nil
 }
 
-// Start saves s unless its user already started a session with requestID, adding the reference
-// for s's user unless another start added it first, whose user the session is then for. A new
-// session ends its user's other live sessions with its agent, as End does. A continue of a deleted
-// session is ErrContinuesUnknown.
+// Start saves s as conversation.Sessions says, ending its user's other live sessions with its
+// agent, as End does.
 func (f *Sessions) Start(_ context.Context, s conversation.Session, requestID uuid.UUID, reference string) (conversation.Session, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -142,9 +140,8 @@ func (f *Sessions) Unsummarized(_ context.Context, workspace, user, agent uuid.U
 	return ids, nil
 }
 
-// SummariesLeftOut returns the IDs of the user's sessions with agent in the workspace that started
-// before their conversation's newest session with a summary written, every session of
-// conversationID and every deleted session, in the order they started.
+// SummariesLeftOut returns the IDs of the user's sessions with agent whose summaries a start
+// leaves out, as conversation.Sessions says.
 func (f *Sessions) SummariesLeftOut(_ context.Context, workspace, user, agent, conversationID uuid.UUID) ([]uuid.UUID, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -187,9 +184,8 @@ func (f *Sessions) InWorkspace(_ context.Context, workspace, id uuid.UUID) (conv
 	return f.byRequest[key], true, nil
 }
 
-// ListForUser returns up to limit of the user's sessions in the workspace that aren't deleted,
-// newest first, those started before the session before, or from the newest for the nil UUID,
-// each without its session context, as the database's store lists them.
+// ListForUser returns up to limit of the user's sessions in the workspace as the database's store
+// lists them.
 func (f *Sessions) ListForUser(_ context.Context, workspace, user, before uuid.UUID, limit int) ([]conversation.Session, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -247,8 +243,7 @@ func (f *Sessions) End(ctx context.Context, workspace, user, id uuid.UUID) (conv
 }
 
 // DeleteConversation marks every session of the user's conversation in the workspace deleted,
-// ending a live one with its summary settled none and nothing queued, or returns
-// conversation.ErrNoSuchConversation when the user has no conversation with that first session.
+// ending a live one with its summary settled none and nothing queued.
 func (f *Sessions) DeleteConversation(ctx context.Context, workspace, user, conversationID uuid.UUID) error {
 	if err := ctx.Err(); err != nil {
 		return err

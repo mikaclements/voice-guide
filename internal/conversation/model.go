@@ -16,10 +16,8 @@ type Model interface {
 }
 
 // ModelRequest asks for one reply: which model, which session, which prompt.
-// Session is the nil UUID for an ask outside any session, such as a summary
-// written once a session ends, for which the model service keeps nothing.
-// Schema, when not nil, is the JSON schema the reply answers in, as a
-// summary with data does.
+// Session is the nil UUID for an ask outside any session; Schema, when not
+// nil, is the JSON schema the reply answers in.
 type ModelRequest struct {
 	Model   string
 	Session uuid.UUID

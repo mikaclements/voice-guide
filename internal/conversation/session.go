@@ -35,17 +35,12 @@ type Session struct {
 	// ContextItems are the IDs, in order, of what the session loaded about the
 	// user; any instance rebuilds the same prompt from them on every turn.
 	ContextItems []uuid.UUID
-	// SessionContext is what the product sent, in order, kept for the whole
-	// session.
+	// SessionContext is what the product sent, in order.
 	SessionContext []SessionContextBlock
-	// CarriedSessions are the IDs, in the order they started, of the user's
-	// earlier sessions with the agent that were live, or whose summary was
-	// still coming, when this one started: every turn's prompt holds their
-	// turns, which nothing else gives it yet. None for a session that
-	// continues a conversation, which carries that conversation instead.
+	// CarriedSessions are the IDs, in the order they started, of the earlier
+	// sessions whose turns every turn's prompt holds.
 	CarriedSessions []uuid.UUID
-	// Voice and Speed are what every reply in the session is spoken in, chosen
-	// when it started; empty and 0 for a session started before they were kept.
+	// Voice and Speed are what every reply in the session is spoken in.
 	Voice     string
 	Speed     float64
 	StartedAt time.Time
@@ -54,9 +49,8 @@ type Session struct {
 	// SummaryStatus says whether the ended session's summary is still coming:
 	// empty while it is live.
 	SummaryStatus SummaryStatus
-	// SummaryData is the structured part of the session's summary, in the shape
-	// its agent's summary schema gives: a JSON object, nil until saved and for
-	// good when the agent has no schema.
+	// SummaryData is the structured part of the session's summary, a JSON
+	// object in its agent's summary schema's shape; nil until saved.
 	SummaryData json.RawMessage
 	// Deleted says the user deleted the session's conversation: it is kept,
 	// and shown to and used by no one.
@@ -67,9 +61,7 @@ type Session struct {
 func (s Session) Ended() bool { return !s.EndedAt.IsZero() }
 
 // StartRequest asks to start a session: the agent, the caller's request ID,
-// the session context the agent's version expects from the product, and,
-// from a product's server, its reference for the user: its own stable ID for
-// them.
+// the session context, and, from a product's server, its user reference.
 type StartRequest struct {
 	Agent          uuid.UUID
 	RequestID      uuid.UUID
@@ -84,12 +76,10 @@ type StartRequest struct {
 	Continues uuid.UUID
 }
 
-// maxUserReference bounds a user reference, in characters: room for any ID a
-// product keeps for its users, while a reference stays an ID, not a document.
+// maxUserReference bounds a user reference, in characters: room for any ID.
 const maxUserReference = 200
 
-// ErrUserReference reports a start whose user reference is missing or badly
-// formed.
+// ErrUserReference reports a start whose user reference is missing or bad.
 var ErrUserReference = errors.New("bad user reference")
 
 // ErrUserUnavailable reports a start whose user reference couldn't be looked
@@ -97,28 +87,23 @@ var ErrUserReference = errors.New("bad user reference")
 var ErrUserUnavailable = errors.New("the user couldn't be looked up")
 
 // ErrRequestReused reports a request ID that already started a session for a
-// different request, with another agent, different session context or
-// another session continued: a repeat must ask for the same thing as the
-// first request.
+// different request: another agent, session context or session continued.
 var ErrRequestReused = errors.New("the request ID already started a session")
 
 // ErrContinuesUnknown reports a session to continue the caller can't reach:
-// unknown, another user's or another workspace's, all alike, so a caller
-// learns nothing about sessions outside its reach. Nothing was saved.
+// unknown, another user's or another workspace's, alike. Nothing was saved.
 var ErrContinuesUnknown = errors.New("no such session to continue")
 
 // ErrContinuesOtherAgent reports a session to continue that is another
-// agent's: a conversation stays with one agent, as each reads back only its
-// own sessions. Nothing was saved.
+// agent's: a conversation stays with one agent. Nothing was saved.
 var ErrContinuesOtherAgent = errors.New("the session to continue is another agent's")
 
 // ErrContinuedAlready reports a start that continues a session another start
 // has continued: a session is continued once. Nothing was saved.
 var ErrContinuedAlready = errors.New("the session has been continued already")
 
-// ContinuedAlreadyError is ErrContinuedAlready naming the session that
-// continued the one named, By, so a product with a stale list can continue
-// the conversation from its newest session.
+// ContinuedAlreadyError is ErrContinuedAlready naming By, the session that
+// continued the one named, so a product can continue from the newest.
 type ContinuedAlreadyError struct{ By uuid.UUID }
 
 func (e *ContinuedAlreadyError) Error() string {
@@ -128,8 +113,7 @@ func (e *ContinuedAlreadyError) Error() string {
 func (e *ContinuedAlreadyError) Unwrap() error { return ErrContinuedAlready }
 
 // ErrNoSuchAgent reports an agent the caller can't start a session with:
-// unknown or another workspace's. Both look alike, so a caller learns nothing
-// about agents outside its workspace.
+// unknown or another workspace's, alike.
 var ErrNoSuchAgent = errors.New("no such agent")
 
 // ErrSessionEnded reports a turn, or an audio connection, asked for in a
@@ -146,25 +130,21 @@ type Sessions interface {
 	ForRequest(ctx context.Context, workspace, user, requestID uuid.UUID) (Session, bool, error)
 	// Start saves s unless its user already started a session with requestID
 	// in its workspace, and returns the session that holds requestID and
-	// whether it is new. A reference is the product's name for a user new to
-	// voice-guide, s's user: it is added with the session, in the same write,
-	// unless a start that committed meanwhile added it, whose user the session
-	// is then for. A new session ends, in the same write and as End does, every
-	// other live session of its user with its agent in the workspace, those a
-	// start committed meanwhile included; a repeat ends nothing. It returns a
-	// *ContinuedAlreadyError naming the session that continues s.Continues,
-	// saving nothing, when there is one, and ErrContinuesUnknown when the
-	// session s continues is deleted, a delete committed meanwhile included.
+	// whether it is new. A new reference is added in the same write, unless a
+	// start committed meanwhile added it, whose user the session is then for.
+	// A new session ends, in the same write and as End does, every other live
+	// session of its user with its agent; a repeat ends nothing. It returns a
+	// *ContinuedAlreadyError, saving nothing, when s.Continues is continued
+	// already, and ErrContinuesUnknown when it is deleted.
 	Start(ctx context.Context, s Session, requestID uuid.UUID, reference string) (Session, bool, error)
 	// Unsummarized returns the IDs of the user's sessions with agent in the
 	// workspace, not deleted, that are live or whose summary is still pending,
 	// in the order they started.
 	Unsummarized(ctx context.Context, workspace, user, agent uuid.UUID) ([]uuid.UUID, error)
 	// SummariesLeftOut returns the IDs of the user's sessions with agent in
-	// the workspace whose summaries a start leaves out: in each conversation,
-	// those that started before its newest session with a summary written,
-	// every session of conversationID and every deleted session, in the order
-	// they started.
+	// the workspace whose summaries a start leaves out, in the order they
+	// started: those before their conversation's newest session with a summary
+	// written, every session of conversationID and every deleted session.
 	SummariesLeftOut(ctx context.Context, workspace, user, agent, conversationID uuid.UUID) ([]uuid.UUID, error)
 	// ByID returns the user's session with id in the workspace, if any.
 	ByID(ctx context.Context, workspace, user, id uuid.UUID) (Session, bool, error)
@@ -173,22 +153,18 @@ type Sessions interface {
 	InWorkspace(ctx context.Context, workspace, id uuid.UUID) (Session, bool, error)
 	// ListForUser returns up to limit of the user's sessions in the workspace
 	// that aren't deleted, newest first, those started before the session
-	// before, or from the newest for the nil UUID: session IDs are UUIDv7, so
-	// their order is the order the sessions started in. Each comes without its
-	// session context, which a list never shows and may be long.
+	// before, or from the newest for the nil UUID, each without its context.
 	ListForUser(ctx context.Context, workspace, user, before uuid.UUID, limit int) ([]Session, error)
 	// OfConversation returns the user's sessions of the conversation in the
-	// workspace that started no later than the session upTo, upTo included,
-	// in the order they started, each with only its ID, conversation, start
-	// and end.
+	// workspace up to and including upTo, in the order they started, each
+	// with only its ID, conversation, start and end.
 	OfConversation(ctx context.Context, workspace, user, conversationID, upTo uuid.UUID) ([]Session, error)
-	// End marks the user's session with id in the workspace ended, unless it
-	// already is, its summary pending, and in the same write queues the job
-	// that writes its summary, the job that settles the summary's status once
-	// that one is done or failed, and, when the workspace has a webhook not stopped, the job that
-	// delivers the session to it once the summary's is done or failed. It returns the session as saved, and whether this call ended
-	// it: ended again, it keeps the time it first ended and queues nothing.
-	// It returns ErrNoSuchSession when there is no such session.
+	// End marks the user's session with id in the workspace ended, its summary
+	// pending, and in the same write queues the summary's job and, to run once
+	// it is done or failed, the jobs that settle its status and, for a webhook
+	// not stopped, deliver the session. It returns the session as saved and
+	// whether this call ended it: ended again, it keeps its first end and
+	// queues nothing. It returns ErrNoSuchSession for no such session.
 	End(ctx context.Context, workspace, user, id uuid.UUID) (Session, bool, error)
 	// SaveSummaryData saves data as the user's ended session's summary data,
 	// unless it has some: the first saved is kept.
@@ -206,20 +182,17 @@ type Sessions interface {
 	// by, if a start from its server added one.
 	Reference(ctx context.Context, workspace, user uuid.UUID) (string, bool, error)
 	// DeleteConversation marks every session of the user's conversation in the
-	// workspace deleted, the conversation named by its first session's ID,
-	// ending a live one with no summary to come, and queuing nothing. It waits
-	// for a start for the user and the conversation's agent, as starts wait for
-	// each other, so a session a start saves meanwhile is deleted too. Deleting
-	// again changes nothing. It returns ErrNoSuchConversation when there is no
-	// such conversation.
+	// workspace deleted, ending a live one with no summary to come and queuing
+	// nothing. It waits for a start for the user and the conversation's agent,
+	// so a session a start saves meanwhile is deleted too. Deleting again
+	// changes nothing; no such conversation is ErrNoSuchConversation.
 	DeleteConversation(ctx context.Context, workspace, user, conversationID uuid.UUID) error
 	// Deleted returns those of ids that are the user's deleted sessions in the
 	// workspace.
 	Deleted(ctx context.Context, workspace, user uuid.UUID, ids []uuid.UUID) ([]uuid.UUID, error)
 	// EndIdle ends every live session, in every workspace, last active at
-	// least idle ago, queuing each one's jobs in the same write, as End does, and
-	// returns the IDs of those this call ended. A session is active when it
-	// starts, when a turn starts in it and when it is touched. Each session is
+	// least idle ago, queuing its jobs as End does, and returns the IDs it
+	// ended; a start, a turn's start and Touch make a session active. Each is
 	// ended once, however many run it at once, and never under a turn starting
 	// at the same moment.
 	EndIdle(ctx context.Context, idle time.Duration) ([]uuid.UUID, error)
@@ -239,11 +212,9 @@ func (s *Service) Active(ctx context.Context, c access.Caller, id uuid.UUID) err
 	return nil
 }
 
-// EndSession ends one of the caller's sessions and returns it as ended:
-// turns are refused from then on, while a turn already in flight finishes
-// and is saved, and its summary is written in the background. Ending it
-// again changes nothing, so a retried end gets the same answer. A product's
-// server may end any session of its workspace, as when a ticket was stolen.
+// EndSession ends one of the caller's sessions and returns it as ended: a
+// turn in flight finishes and is saved, later turns are refused. Ending it
+// again changes nothing. A product's server may end any of its workspace's.
 func (s *Service) EndSession(ctx context.Context, c access.Caller, id uuid.UUID) (Session, error) {
 	if c.Product {
 		session, found, err := s.sessions.InWorkspace(ctx, c.Workspace, id)
@@ -268,11 +239,8 @@ func (s *Service) EndSession(ctx context.Context, c access.Caller, id uuid.UUID)
 	return ended, nil
 }
 
-// EndIdle ends every session not active for the idle time: no turn started
-// and no speech heard in it, counted from its start for one with neither. It
-// returns how many it ended: a user who closed the tab never presses End,
-// and the browser can't be relied on to say the tab closed. Every instance
-// runs it now and then; a session is ended once however many do.
+// EndIdle ends every session with no turn started and no speech heard in it
+// for the idle time, counted from its start, and returns how many it ended.
 func (s *Service) EndIdle(ctx context.Context) (int, error) {
 	ended, err := s.sessions.EndIdle(ctx, s.settings.SessionIdle)
 	if err != nil {
@@ -295,23 +263,12 @@ func (s *Service) Session(ctx context.Context, c access.Caller, id uuid.UUID) (S
 }
 
 // StartSession starts a session, for a product's server, with the newest
-// version of one of its workspace's agents, with the session context the
-// product sent and what that version may read from user context. The same
-// request ID with the same agent and session context gives back the session
-// it started, as it was, so pressing start twice makes one session; a refused
-// or failed start saves nothing, and the request can be retried. The product
-// names the user by its own reference, which keeps naming the same user: one
-// it names for the first time is added with their first session. Replies are
-// spoken in the voice and speed the request names, else the agent version's,
-// else the server's; a repeat keeps those of the start it repeats. A new
-// session ends the user's other live sessions with the agent, as EndSession
-// does: a user talks to an agent in one conversation at a time, and a start
-// means the last one is over. It carries the turns of those, and of any whose
-// summary is still coming, so it knows what the user just said; unless it
-// continues a conversation, when it carries that conversation's sessions
-// instead, whatever the agent reads, since the user chose to go on with it.
-// It loads at most one summary per conversation, the newest written, and
-// none of the conversation it continues.
+// version of one of its workspace's agents. A repeat of the same request ID
+// and request gives back the session it started; a refused or failed start
+// saves nothing and can be retried. A user named for the first time is added
+// with their first session. Replies are spoken in the voice and speed the
+// request names, else the version's, else the server's. A new session ends
+// the user's other live sessions with the agent, as EndSession does.
 func (s *Service) StartSession(ctx context.Context, c access.Caller, r StartRequest) (Session, bool, error) {
 	agent, requestID := r.Agent, r.RequestID
 	if err := checkUserReference(r.User); err != nil {
@@ -340,15 +297,12 @@ func (s *Service) StartSession(ctx context.Context, c access.Caller, r StartRequ
 		c.User = user
 	default:
 		// A provisional ID: Start keeps it unless another start added the
-		// reference first, whose user the session is then for. User context
-		// is loaded below for this ID, which holds nothing, as the other's
-		// does: nothing gives a reference context before its first session.
-		// Once something does, the load must follow the user Start settles on.
+		// reference first. Context loads nothing for either; once it can,
+		// load for the user Start settles on.
 		c.User, newReference = uuid.NewV7(), r.User
 	}
 	// A repeat gets its session back without loading again, so a start whose
-	// reply was lost can be retried even while user context is down. A user
-	// new to voice-guide has started nothing yet.
+	// reply was lost can be retried even while user context is down.
 	if newReference == "" {
 		if existing, found, err := s.sessions.ForRequest(ctx, c.Workspace, c.User, requestID); err != nil {
 			return Session{}, false, fmt.Errorf("look up the request: %w", err)
@@ -381,22 +335,15 @@ func (s *Service) StartSession(ctx context.Context, c access.Caller, r StartRequ
 	if err := s.checkVoiceOffered(ctx, r.Voice); err != nil {
 		return Session{}, false, err
 	}
-	// The new session ends the user's live ones with the agent as it is saved,
-	// and until their summaries are written user context holds nothing of
-	// them, nor of others whose summary is still coming: it carries their
-	// turns instead. They are read before loading, so a summary written in
-	// between is loaded, carried or both, never neither. They stand in for
-	// summaries, so only an agent that reads its summaries carries them, and
-	// a session that continues a conversation carries that one alone.
+	// Read before loading, so a summary written in between is loaded, carried
+	// or both, never neither.
 	carried := []uuid.UUID{}
 	if newReference == "" && r.Continues == uuid.Nil() && slices.Contains(version.Reads, usercontext.KindSessionSummary) {
 		if carried, err = s.sessions.Unsummarized(ctx, c.Workspace, c.User, agent); err != nil {
 			return Session{}, false, fmt.Errorf("read the sessions to carry: %w", err)
 		}
 	}
-	// A conversation's newest summary covers the sessions before it, and the conversation a start
-	// continues is carried whole, so their summaries would only take the room of others'. Read
-	// after the carried sessions, a summary written in between is loaded, carried or both.
+	// Read after the carried sessions, a summary written in between is loaded, carried or both.
 	var leaveOut []uuid.UUID
 	if newReference == "" && slices.Contains(version.Reads, usercontext.KindSessionSummary) {
 		if leaveOut, err = s.sessions.SummariesLeftOut(ctx, c.Workspace, c.User, agent, conversation); err != nil {
@@ -425,10 +372,8 @@ func (s *Service) StartSession(ctx context.Context, c access.Caller, r StartRequ
 	if err != nil {
 		return Session{}, false, fmt.Errorf("save the session: %w", err)
 	}
-	// A start that lost a race to another with its request ID, for the same
-	// user, gets that one's session, which must be for the same request too. A
-	// new session is this request's own, so it isn't compared with itself as
-	// read back.
+	// A start that lost a race to another with its request ID gets that one's
+	// session, which must be for the same request too.
 	if !isNew {
 		if err := sameRequest(started, r); err != nil {
 			return Session{}, false, err
@@ -438,10 +383,7 @@ func (s *Service) StartSession(ctx context.Context, c access.Caller, r StartRequ
 }
 
 // checkUserReference refuses a start without a user reference within its
-// limit. A reference is the product's own stable ID for the user, compared
-// exactly as sent, so it is printable characters on one line with no space at
-// either end: a name or an email address would change, and the same person
-// would become another user.
+// limit, of printable characters on one line with no space at either end.
 func checkUserReference(reference string) error {
 	const what = "user is the product's own stable ID for the user, not a name or an email address"
 	switch {
@@ -472,9 +414,8 @@ func sameRequest(s Session, r StartRequest) error {
 }
 
 // loadUserContext returns the IDs of what user context loads of kinds for
-// agent, which reads only its own session summaries, none of the sessions in
-// leaveOut. An agent that reads nothing doesn't ask, so it starts even while
-// user context is down.
+// agent, leaving out the sessions in leaveOut. An agent that reads nothing
+// doesn't ask, so it starts even while user context is down.
 func (s *Service) loadUserContext(ctx context.Context, c access.Caller, agent uuid.UUID, kinds []string, leaveOut []uuid.UUID) ([]uuid.UUID, error) {
 	items := []uuid.UUID{}
 	if len(kinds) == 0 {
