@@ -16,8 +16,7 @@ type SessionContextBlock struct {
 }
 
 // SessionContextMismatchError reports session context that doesn't match what
-// the agent's version declares, naming each problem, so the product can fix
-// its request.
+// the agent's version declares, naming each problem.
 type SessionContextMismatchError struct {
 	Missing, Unknown, Repeated, Empty, Unstorable []string
 }
@@ -39,10 +38,9 @@ func (e *SessionContextMismatchError) Error() string {
 var ErrSessionContextTooLarge = errors.New("session context is over the limit")
 
 // checkSessionContext refuses session context that isn't every name the
-// version declares, and any of those its summary section names, each once,
-// not empty and storable, or that is over limit characters in all, which also
-// bounds each block. A document only the summary reads may be left out: a
-// product may have nothing for it yet, and an empty one is refused.
+// version declares, and any its summary section names, each once, not empty,
+// storable and within limit characters in all; a summary-only one may be
+// left out.
 func checkSessionContext(blocks []SessionContextBlock, declared, summaryReads []string, limit int) error {
 	var e SessionContextMismatchError
 	sent := make(map[string]bool, len(blocks))

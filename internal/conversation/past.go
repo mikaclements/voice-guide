@@ -9,15 +9,10 @@ import (
 	"github.com/mikaclements/voice-guide/internal/access"
 )
 
-// PastDefaultLimit is how many sessions the API's list returns when the
-// product names no limit: a screen's worth of a user's history. A round guess,
-// to be set from what products ask for once they list sessions.
+// PastDefaultLimit is a list's size when the product names none: a round guess.
 const PastDefaultLimit = 20
 
-// PastMaxLimit is the most sessions a list returns: each ended one costs a
-// small read of its summary, so a full page is 100 of them, one tenth of a
-// second or so at a millisecond each. A round guess, to be measured against a
-// user with a long history.
+// PastMaxLimit is the most sessions a list returns: a round guess.
 const PastMaxLimit = 100
 
 // ErrPastLimit reports a list asked for fewer than one session or more than
@@ -38,10 +33,8 @@ type PastSession struct {
 
 // PastSessions lists the sessions of the user the product names by its own
 // reference, newest first, those started before the session before, or the
-// newest for the nil UUID, at most limit, which is 1 to PastMaxLimit. A user the
-// product never started a session for has none, which looks the same as a
-// user with no sessions yet. Only a product's server may ask, and only for
-// its own workspace.
+// newest for the nil UUID, at most limit, 1 to PastMaxLimit; an unknown user
+// has none. Only a product's server may ask, for its own workspace.
 func (s *Service) PastSessions(ctx context.Context, c access.Caller, reference string, before uuid.UUID, limit int) ([]PastSession, error) {
 	if !c.Product {
 		return nil, ErrNoSuchSession
@@ -74,10 +67,9 @@ func (s *Service) PastSessions(ctx context.Context, c access.Caller, reference s
 	return list, nil
 }
 
-// PastSession returns one session of the product's workspace with its
-// turns, as the user heard them, oldest first: the whole session, however
-// long, unlike a delivery. A session of another workspace, or one whose
-// conversation was deleted, is ErrNoSuchSession, as one that doesn't exist.
+// PastSession returns one session of the product's workspace with all its
+// turns as the user heard them, oldest first; another workspace's session,
+// or one whose conversation was deleted, is ErrNoSuchSession.
 func (s *Service) PastSession(ctx context.Context, c access.Caller, id uuid.UUID) (PastSession, []Turn, error) {
 	if !c.Product {
 		return PastSession{}, nil, ErrNoSuchSession
@@ -137,18 +129,15 @@ func (s *Service) past(ctx context.Context, session Session, reference string) (
 }
 
 // ConversationSession is one session of a conversation as its user's browser
-// reads it: when it started and ended, and its finished turns, never its
-// summary, which stays the product's to show.
+// reads it: start, end and finished turns, never the summary.
 type ConversationSession struct {
 	Session Session
 	Turns   []Turn
 }
 
-// ConversationSoFar returns the conversation of the ticket's session: each of
-// its sessions that started before it, oldest first, then the session itself,
-// each with its finished turns, however many. Only the ticket's holder asks,
-// and only while the session is live: an ended session is ErrSessionEnded, as
-// a turn in it is.
+// ConversationSoFar returns the conversation of the ticket's session, oldest
+// first, the session itself last, each with all its finished turns. A session
+// that has ended is ErrSessionEnded, as a turn in it is.
 func (s *Service) ConversationSoFar(ctx context.Context, c access.Caller) ([]ConversationSession, error) {
 	if c.Session == uuid.Nil() {
 		return nil, ErrNoSuchSession

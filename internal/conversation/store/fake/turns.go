@@ -178,9 +178,8 @@ func (f *Turns) Finished(_ context.Context, workspace, session uuid.UUID) ([]con
 	}), nil
 }
 
-// FinishedOf returns the finished turns of the user's sessions in the workspace, in the order the
-// sessions started, oldest first within each, without their screen input, as the database's store
-// reads them.
+// FinishedOf returns the finished turns of the user's sessions in the workspace as the database's
+// store reads them.
 func (f *Turns) FinishedOf(_ context.Context, workspace, user uuid.UUID, sessions []uuid.UUID) ([]conversation.Turn, error) {
 	turns := slices.DeleteFunc(f.All(), func(t conversation.Turn) bool {
 		return t.Workspace != workspace || t.User != user || !slices.Contains(sessions, t.Session) || t.Status == conversation.TurnInFlight
@@ -198,10 +197,8 @@ func (f *Turns) FinishedOf(_ context.Context, workspace, user uuid.UUID, session
 	return turns, nil
 }
 
-// ConversationBefore returns the finished turns of the user's conversation's sessions in the
-// workspace that started before the session before: the newest whose words and replies as heard
-// fit within maxChars characters, whole turns only, oldest first, as the database's store reads
-// them. It reads the sessions, so a store made by NewTurns finds none.
+// ConversationBefore returns the finished turns of the user's conversation as the database's store
+// reads them. It reads the sessions, so a store made by NewTurns finds none.
 func (f *Turns) ConversationBefore(ctx context.Context, workspace, user, conversationID, before uuid.UUID, maxChars int) ([]conversation.Turn, error) {
 	var sessions []uuid.UUID
 	if f.sessions != nil {

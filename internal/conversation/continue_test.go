@@ -97,8 +97,6 @@ func TestTheOpeningOfAContinueHoldsItsConversation(t *testing.T) {
 	}
 }
 
-// Told the user had just joined, the model greeted a continued conversation as a new one, though
-// the conversation was in its instructions.
 func TestTheOpeningOfAContinueTellsTheModelTheUserCameBackAndEveryLaterPromptHoldsItByteForByte(t *testing.T) {
 	h := newServiceOverFakes(t)
 	h.publish(t, agents.Agent{ID: captainID, Name: "Ferry captain", Persona: "You know every crossing by heart.", Opens: true})

@@ -25,14 +25,11 @@ type turnEventJSON struct {
 	Model  string `json:"model,omitempty"`
 }
 
-// takeTurn answers the user's words in one of their sessions, streaming the
-// reply back as server-sent events: text as it arrives, then done with the
-// turn's ID and number. A turn refused before the stream starts is a problem
-// with its status; once it has started the status is sent, so a failure ends
-// it with a lost event instead. A reply the model doesn't finish always ends
-// with lost, since its turn is saved lost, even before any text. The router
-// answers a ticket on any other session's path 404 before this runs, so the
-// ticket's session is the path's.
+// takeTurn answers the user's words in one of their sessions as server-sent
+// events: text as it arrives, then done with the turn's ID and number, or lost
+// for a reply the model didn't finish or a failure after the stream started.
+// A turn refused before that is a problem with its status. The router
+// answers a ticket on any other session's path 404 before this runs.
 func (s *server) takeTurn(w http.ResponseWriter, r *http.Request, c access.Caller) {
 	var in turnJSON
 	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, bodyLimit(s.svc.TurnLimit()))).Decode(&in)
@@ -103,8 +100,7 @@ func (e *eventStream) send(event string, data any) {
 	if !e.started {
 		e.w.Header().Set("Content-Type", "text/event-stream")
 		e.w.Header().Set("Cache-Control", "no-store")
-		// A proxy in front, nginx say, would otherwise hold the reply back
-		// until it has a buffer's worth.
+		// A proxy in front would otherwise buffer the reply.
 		e.w.Header().Set("X-Accel-Buffering", "no")
 		e.w.WriteHeader(http.StatusOK)
 		e.started = true

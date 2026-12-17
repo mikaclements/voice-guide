@@ -747,9 +747,8 @@ func TestAReplyTheModelLetGoOfAsTheUserCutInIsUnfinishedNotLost(t *testing.T) {
 	model := &endsAsInterrupted{}
 	svc := h.instance(model)
 	s, _ := h.start(t, caller, keeperID, uuid.NewV7())
-	// Both the interrupt and the reply's end are ready when the turn next
-	// looks, and it may see either first: a hundred tries make a miss all but
-	// certain.
+	// Both the interrupt and the reply's end are ready when the turn next looks,
+	// and it may see either first: a hundred tries make a miss all but certain.
 	for range 100 {
 		interrupt := make(chan struct{})
 		model.interrupt, model.ended = interrupt, make(chan struct{})

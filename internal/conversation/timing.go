@@ -31,10 +31,7 @@ type Stage struct {
 	Report *ModelReport
 }
 
-// timingWrite bounds writing a turn's stage times, which happens once the
-// caller has the whole reply. It is one insert, milliseconds on a healthy
-// database, so 2s only stops a stalled one from holding the request open: a
-// round guess.
+// timingWrite bounds writing a turn's stage times: a round guess.
 const timingWrite = 2 * time.Second
 
 // RecordTiming saves the stage times of a turn TakeTurn returned. Call it once

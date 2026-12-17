@@ -12,10 +12,9 @@ import (
 	"github.com/mikaclements/voice-guide/internal/conversation"
 )
 
-// pastSessionJSON is a session as its product reads it later, in the shape
-// of a delivery's session: the user by the product's own reference, never
-// voice-guide's user ID. A session still live has no end, summary, summary
-// status or summary data, all null.
+// pastSessionJSON is a session as its product reads it later, in the shape of
+// a delivery's session, the user by the product's own reference, never
+// voice-guide's user ID; a live session's end and summary fields are null.
 type pastSessionJSON struct {
 	ID           uuid.UUID `json:"id"`
 	User         string    `json:"user"`
@@ -74,9 +73,8 @@ type readJSON struct {
 }
 
 // listPastSessions answers with a page of the user's sessions, newest first,
-// without their turns. The user is the product's own reference, which the
-// product never has to translate; one it never started a session for has an
-// empty list. The next page is the one before the last session's ID.
+// without their turns, the user by the product's own reference. The next page
+// is the one before the last session's ID.
 func (s *server) listPastSessions(w http.ResponseWriter, r *http.Request, c access.Caller) {
 	reference := r.PathValue("user")
 	var before uuid.UUID
@@ -119,8 +117,7 @@ func (s *server) listPastSessions(w http.ResponseWriter, r *http.Request, c acce
 }
 
 // readPastSession answers with one session of the product's workspace and
-// all its turns as the user heard them. Unlike a delivery, its length isn't
-// capped: the product asks for it when it wants it.
+// all its turns as the user heard them, uncapped, unlike a delivery.
 func (s *server) readPastSession(w http.ResponseWriter, r *http.Request, c access.Caller) {
 	id, ok := s.api.PathID(w, r, "id", "no such session")
 	if !ok {
@@ -145,8 +142,7 @@ func (s *server) readPastSession(w http.ResponseWriter, r *http.Request, c acces
 const noSuchConversation = "no such conversation of the user's: a conversation is named by its first session's ID, the conversation field of each of its sessions"
 
 // deleteConversation marks one of the user's conversations deleted and
-// answers 204, and 204 again for one deleted already, so a retry after a lost
-// answer is safe. The user is the product's own reference, as the list takes it.
+// answers 204, and 204 again for one deleted already.
 func (s *server) deleteConversation(w http.ResponseWriter, r *http.Request, c access.Caller) {
 	id, ok := s.api.PathID(w, r, "id", noSuchConversation)
 	if !ok {
@@ -179,9 +175,8 @@ type conversationSessionJSON struct {
 }
 
 // readConversation answers the ticket's holder with its session's
-// conversation so far, oldest first, the session itself last, every finished
-// turn as the user heard it. The router answers a ticket on any other
-// session's path 404 before this runs, so the ticket's session is the path's.
+// conversation so far, oldest first, as the user heard it. The router answers
+// a ticket on any other session's path 404 before this runs.
 func (s *server) readConversation(w http.ResponseWriter, r *http.Request, c access.Caller) {
 	sessions, err := s.svc.ConversationSoFar(r.Context(), c)
 	switch {

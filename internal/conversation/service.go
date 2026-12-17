@@ -19,8 +19,7 @@ type Service struct {
 	voices      VoiceList
 	userContext *usercontext.Service
 	settings    Settings
-	// now is the clock a turn's stages are timed by: the system's, or a
-	// test's, so stage times are checked exactly.
+	// now is the clock a turn's stages are timed by.
 	now func() time.Time
 }
 
@@ -57,8 +56,7 @@ type Settings struct {
 }
 
 // NewService returns the service over the agents the catalog offers, the
-// stores of sessions and their turns, the model that answers turns, and user
-// context, which holds what voice-guide has learned about each user.
+// stores of sessions and turns, the model, and user context.
 func NewService(catalog *agents.Catalog, sessions Sessions, turns Turns, model Model, userContext *usercontext.Service, settings Settings, opts ...Option) *Service {
 	s := &Service{catalog: catalog, sessions: sessions, turns: turns, model: model, userContext: userContext, settings: settings, now: time.Now}
 	for _, o := range opts {
