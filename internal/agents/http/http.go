@@ -30,9 +30,8 @@ type server struct {
 // publishTimeout covers the voice check, which may use all of its time, and then the save.
 const publishTimeout = agents.VoicesTimeout + api.RequestTimeout
 
-// maxFileBytes bounds an agent file's body: a round guess, since the largest real agent file is
-// 11 KB, so 256 KiB leaves room to grow while refusing a body that is no agent file. To be
-// revisited when a file presses against it.
+// maxFileBytes bounds an agent file's body: room to grow past real files, while refusing a body
+// that is no agent file. A round guess.
 const maxFileBytes = 256 << 10
 
 // unknownVoice is the type of the problem for a voice the text-to-speech service doesn't offer,

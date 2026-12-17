@@ -81,9 +81,8 @@ type Settings struct {
 	BusyWait time.Duration
 }
 
-// longestWait bounds the wait after one failed run: a day, so a job given
-// many attempts still runs at least daily, and four times a wait never
-// overflows. A round guess, revisited when a kind needs waits past it.
+// longestWait bounds the wait after one failed run: a day, so a job given many attempts still
+// runs at least daily, and four times a wait never overflows. A round guess.
 const longestWait = 24 * time.Hour
 
 // Runner claims jobs of the kinds it has handlers for from the store, and
@@ -204,10 +203,8 @@ func (r *Runner) once(ctx context.Context) (bool, bool) {
 // kinds are the kinds r has handlers for: the only ones it claims or prunes.
 func (r *Runner) kinds() []string { return slices.Sorted(maps.Keys(r.handlers)) }
 
-// saveTimeout bounds claiming a job and saving a run's result, each one row
-// update that takes milliseconds, so a stalled database holds a worker no
-// longer than this. A round guess, measured once jobs run against a database
-// shared with live sessions.
+// saveTimeout bounds claiming a job and saving a run's result, each one row update, so a stalled
+// database holds a worker no longer than this. A round guess.
 const saveTimeout = 5 * time.Second
 
 // run runs one job with its kind's handler and saves how the run ended,

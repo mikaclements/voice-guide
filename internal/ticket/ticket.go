@@ -1,6 +1,5 @@
-// Package ticket makes and checks what voice-guide signs for the user's
-// browser: a ticket for one session, which a product's server hands it. It is
-// the only package that knows its format.
+// Package ticket makes and checks the ticket voice-guide signs for one session, which a product's
+// server hands to the user's browser. It is the only package that knows the format.
 package ticket
 
 import (
@@ -19,23 +18,16 @@ import (
 // minSecret matches the size of the HS256 hash; a shorter secret is easier to guess.
 const minSecret = 32
 
-// leeway absorbs small clock differences between the machine that mints a
-// ticket and the one that checks it, such as a container's clock lagging its host.
-// Clocks kept by NTP agree within milliseconds; 5s is a wide margin that still
-// leaves a ticket's lifetime of hours meaningful.
+// leeway absorbs small clock differences between the machine that mints a ticket and the one that
+// checks it.
 const leeway = 5 * time.Second
 
-// Lifetime caps how long a session's tickets work, counted from when the
-// session started, however long it stays live, so a stolen ticket stops at
-// the latest then. A round guess: a practice session runs well under an hour;
-// to be measured once products use tickets.
+// Lifetime caps how long a session's tickets work, counted from when the session started, so a
+// stolen ticket stops at the latest then. A round guess: a session runs well under an hour.
 const Lifetime = 4 * time.Hour
 
-// EndGrace is how long past its lifetime a ticket still ends its session, as
-// the page does once it learns its ticket ran out, or a user pressing End
-// late. The idle sweep ends a session nobody touches within five minutes, so
-// a quarter of an hour leaves room for one pressed late; a round guess, to be
-// measured once products use tickets.
+// EndGrace is how long past its lifetime a ticket still ends its session. It is longer than the
+// five minutes the idle sweep takes, so a late End still works. A round guess.
 const EndGrace = 15 * time.Minute
 
 // ErrExpired reports a ticket voice-guide signed that has passed its
@@ -64,11 +56,9 @@ func NewKey(secret []byte) (Key, error) {
 	return Key{secret: secret}, nil
 }
 
-// Ticket is a ticket itself, as the product's server hands it to the user's
-// browser. It formats, logs and encodes redacted, so a ticket passed around
-// never reaches a log or an error; Reveal gives the ticket, to send it. The
-// ticket sits behind a pointer, so even printing a struct that holds a Ticket
-// where its methods can't be called shows an address, not the ticket.
+// Ticket is a ticket itself. It formats, logs and encodes redacted, so it never reaches a log or
+// an error; Reveal gives it, to send. It sits behind a pointer, so printing a struct that holds
+// one, where its methods can't be called, shows an address, not the ticket.
 type Ticket struct {
 	raw *string
 }
@@ -96,9 +86,8 @@ func (Ticket) LogValue() slog.Value { return slog.StringValue(redactedTicket) }
 // MarshalJSON keeps the ticket out of anything encoded as JSON.
 func (Ticket) MarshalJSON() ([]byte, error) { return json.Marshal(redactedTicket) }
 
-// claims are what a ticket names. A claim not named here is ignored, so a
-// ticket minted by a version that wrote one more still works on one that no
-// longer reads it, until it expires.
+// claims are what a ticket names. A claim not named here is ignored, so a ticket from a version
+// that wrote one more still works on one that doesn't read it.
 type claims struct {
 	Workspace string `json:"ws"`
 	// Session is the one session a ticket works in.
@@ -106,13 +95,11 @@ type claims struct {
 	jwt.RegisteredClaims
 }
 
-// MintTicket returns a ticket for the caller's session, which started at
-// started, issued now: it names the session's workspace and user, and works
-// only in that session, until Lifetime after the session started,
-// however late it is minted, so a repeat of the start never stretches the
-// session's tickets. A clock that reads the start a little after now caps it
-// at Lifetime from now instead. Once the session's tickets have expired it
-// mints none: ErrExpired.
+// MintTicket returns a ticket for the caller's session, which started at started, issued now: it
+// names the session's workspace and user, and works only in that session, until Lifetime after
+// the session started, however late it is minted, so a repeated start never stretches it. A clock
+// that reads the start a little after now caps it at Lifetime from now instead. Once the
+// session's tickets have expired it mints none: ErrExpired.
 func (k Key) MintTicket(c access.Caller, started, now time.Time) (Ticket, error) {
 	if c.Workspace == uuid.Nil() || c.User == uuid.Nil() || c.Session == uuid.Nil() || c.Product {
 		return Ticket{}, errors.New("mint ticket: a ticket names a workspace, a user and a session, and no product")
@@ -159,9 +146,8 @@ func (k Key) Verify(raw string, now time.Time) (access.Caller, error) {
 	return c, err
 }
 
-// VerifyToEnd is Verify for a request that ends a ticket's session: a ticket
-// voice-guide signed is taken up to EndGrace past its lifetime too, so the
-// session ends at once and its summary runs, rather than when the idle sweep
+// VerifyToEnd is Verify for a request that ends a ticket's session: a ticket is taken up to
+// EndGrace past its lifetime too, so the session ends at once rather than when the idle sweep
 // finds it. Every other check still holds, as of the ticket's last moment.
 func (k Key) VerifyToEnd(raw string, now time.Time) (access.Caller, error) {
 	c, expires, err := k.verify(raw, now)

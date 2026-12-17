@@ -1,8 +1,6 @@
-// Package productkey makes and checks product keys: what a product's server
-// sends to prove which workspace it acts for. Only each key's SHA-256 is kept,
-// so a copy of the database can't be used to act as a product. It sits outside
-// the modules, as the ticket check does, so the API's router checks keys
-// without importing a module.
+// Package productkey makes and checks product keys, which a product's server sends to prove which
+// workspace it acts for. Only each key's SHA-256 is kept, so a copy of the database can't be used
+// to act as a product. It sits outside the modules so the router checks keys without importing one.
 package productkey
 
 import (
@@ -46,11 +44,9 @@ const redacted = "productkey.Key(redacted)"
 // alike, so a caller learns nothing about which keys exist.
 var ErrUnknown = errors.New("unknown product key")
 
-// Key is a product key itself, as the product's server sends it. It formats,
-// logs and encodes redacted, so a key passed around never reaches a log or an
-// error; Reveal gives the key, to show it once or to send it. The key sits
-// behind a pointer, so even printing a struct that holds a Key where its
-// methods can't be called shows an address, not the key.
+// Key is a product key itself. It formats, logs and encodes redacted, so it never reaches a log
+// or an error; Reveal gives it, to show once or to send. It sits behind a pointer, so printing a
+// struct that holds one, where its methods can't be called, shows an address, not the key.
 type Key struct {
 	raw *string
 }

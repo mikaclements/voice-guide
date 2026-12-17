@@ -32,9 +32,8 @@ func main() {
 	}
 }
 
-// publishTimeout bounds publishing, so a database that never answers fails it
-// rather than hanging scripts/run.sh. Publishing is a few queries per agent,
-// well under a second, so a minute is a wide margin: a round guess.
+// publishTimeout bounds publishing, so a database that never answers fails it rather than hanging
+// scripts/run.sh. A round guess.
 const publishTimeout = time.Minute
 
 type config struct {

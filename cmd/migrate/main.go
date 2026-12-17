@@ -15,8 +15,7 @@ import (
 
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	// A deploy step that hangs blocks the deploy; this one gives up and says so. Today's migrations
-	// run in well under a second, so 5 minutes leaves room for a large table later: a round guess.
+	// A hung deploy step blocks the deploy; this one gives up and says so. A round guess.
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	if err := run(ctx, os.Getenv, log); err != nil {

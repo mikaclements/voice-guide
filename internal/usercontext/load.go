@@ -10,19 +10,15 @@ import (
 	"uuid"
 )
 
-// KindSessionSummary is the one kind of context item user context holds: what
-// a session learned, written when it ends. An agent declares the kinds it
-// reads. What a product already knows, a document, arrives as session context
-// instead.
+// KindSessionSummary is the one kind of context item user context holds: what a session learned,
+// written when it ends. What a product already knows arrives as session context instead.
 const KindSessionSummary = "session_summary"
 
 // Kinds lists every kind user context holds.
 func Kinds() []string { return []string{KindSessionSummary} }
 
-// Item is something user context holds about a user. An item never changes: a
-// correction would be a new item that replaces it; a running session keeps
-// what it loaded, and the next one loads the correction. Nothing writes a
-// correction yet; loading already skips a replaced item.
+// Item is something user context holds about a user. An item never changes: a correction is a new
+// item that replaces it, and loading skips a replaced item.
 type Item struct {
 	ID        uuid.UUID
 	Workspace uuid.UUID
@@ -72,11 +68,9 @@ type LoadRequest struct {
 	LeaveOutSessions []uuid.UUID
 }
 
-// Loaded is what a load chose, in the order to show it, and the IDs of the
-// current items it read but left out because they didn't fit. Items past the
-// row limit of their kind, each older than every item of its kind that was
-// read, aren't read, so aren't listed: listing them would mean reading them,
-// which the limit is there to spare.
+// Loaded is what a load chose, in the order to show it, and the IDs of the current items it read
+// but left out because they didn't fit. Items past the row limit of their kind aren't read, so
+// aren't listed.
 type Loaded struct {
 	Items   []Item
 	LeftOut []uuid.UUID
@@ -129,12 +123,9 @@ func (s *Service) Load(ctx context.Context, r LoadRequest) (Loaded, error) {
 	return out, nil
 }
 
-// rowsFor is how many items of a kind a load reads, newest first, for a
-// limit of maxChars: one per 100 characters of it, and at least 20. A summary
-// runs to some 900 characters, so at the 20,000-character default that is 200
-// rows, ten times the summaries that fit; an older item past them is never
-// read, which only very short items in great numbers would notice. A round
-// guess, checked when kinds with short items are added.
+// rowsFor is how many items of a kind a load reads, newest first, for a limit of maxChars: one
+// per 100 characters, and at least 20. A summary runs to some 900 characters, so this reads far
+// more rows than fit. A round guess.
 func rowsFor(maxChars int) int { return max(maxChars/100, 20) }
 
 func (r LoadRequest) check() error {
