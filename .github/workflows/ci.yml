@@ -119,4 +119,4 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           base=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .base.ref)
-          python3 scripts/pr_size.py "origin/$base" "$HEAD_SHA"
+          python3 scripts/lib/pr_size.py "origin/$base" "$HEAD_SHA"
