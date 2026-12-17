@@ -52,97 +52,69 @@ func main() {
 }
 
 // defaultContextLimit is about 5,000 tokens of English: room for past session summaries in user
-// context; tuned once turns are timed.
+// context.
 const defaultContextLimit = 20_000
 
-// defaultSessionContextLimit is about 100,000 tokens, at the 2.8 characters a token measured on a
-// Markdown document: room for long documents. Measured on the subscription with Sonnet 5.5, an
-// opening reached its first text in 1.4 to 3.9 s cold with 120,000 characters, and in 1.3 to
-// 2.4 s with 400,000, both well inside the model service's 15 s and the turn's 20 s. Not 400,000:
-// its some 141,000 tokens leave too little of a 200,000-token context for a long conversation.
+// defaultSessionContextLimit is about 100,000 tokens of Markdown at 2.8 characters a token; it
+// leaves room for the conversation and the reply.
 const defaultSessionContextLimit = 280_000
 
-// defaultCarriedLimit carries a long conversation whole, about 90,000 tokens: a continued
-// conversation of 36,656 characters was recalled 9 to 10 times in 10 when carried whole and 1 to 2
-// times when cut to its newest 20,000 characters, the models answering wrongly rather than saying
-// they didn't know. Replies after the first kept their speed with prompts up to about 500,000
-// tokens; the first reply of a session grows with what it carries.
+// defaultCarriedLimit carries a long conversation whole, about 90,000 tokens: cut shorter, models
+// answered wrongly about earlier turns instead of saying they didn't know.
 const defaultCarriedLimit = 250_000
 
-// defaultScreenInputLimit is about 10,000 tokens of English with a turn: room for a whiteboard of
-// boxes and arrows, or a document the user is reading, turned into text. Only the newest block of
-// each name is read fresh each turn, the earlier ones standing as one line in the cached
-// conversation, but that block is read fresh on every turn. Estimated from published prompt
-// caching figures (about 0.09 s more to the first word per 1,000 tokens read fresh rather than
-// from cache), a full 10,000-token board adds about 0.9 s before the first word, and a board of
-// about 1,000 tokens, the size expected, about 0.1 s. A round guess, measured with a 1,000-token
-// board on the real page before the apps that send boards ship.
+// defaultScreenInputLimit is about 10,000 tokens of English: room for a whiteboard or document
+// turned into text. The newest block of each name is read fresh every turn, so the limit bounds
+// the added delay to the first word. A round guess.
 const defaultScreenInputLimit = 40_000
 
 // defaultWordsLimit is about 700 words of English in one turn: room for a long answer, while one
 // pasted document can't make a turn slow or costly.
 const defaultWordsLimit = 4_000
 
-// defaultMaxAudio bounds the audio connections one server holds. Measured on an M3 Pro, a
-// connection that never connects costs about 225 KB, 24 goroutines and a socket per address
-// until it times out after about 30s, so 100 keeps someone with a valid ticket opening many to
-// about 23 MB; and it sits well above the sessions one server's text-to-speech can voice (Kokoro
-// on CPU runs about 4 times faster than speech), so no real user meets it first.
+// defaultMaxAudio bounds the audio connections one server holds. A connection that never connects
+// costs about 225 KB and 24 goroutines until it times out, so 100 caps what one ticket holder can
+// open; it is above the sessions one server's text-to-speech can voice.
 const defaultMaxAudio = 100
 
-// defaultTurnTimeout is the longest a turn runs unless set. A whole reply takes about 2 to 2.5s
-// (measured on Sonnet 5.5), so a turn still running at 20s means something is wrong, and cutting
-// it off is better than keeping the user waiting. It is also how long a turn left in flight by a
-// crashed server holds up its session, which a short deadline keeps short.
+// defaultTurnTimeout is the longest a turn runs unless set. A whole reply takes about 2.5 s, so
+// 20 s means something is wrong; it also bounds how long a crashed server's turn holds its session.
 const defaultTurnTimeout = 20 * time.Second
 
-// defaultSessionIdle is how long a session goes with no turn and no speech before it ends, unless set: 5
-// minutes, Pipecat's default idle timeout, long enough for someone to stop and think and short
-// enough that a closed tab's session is soon summarised. A starting value, checked once real
-// sessions show how long people pause.
+// defaultSessionIdle is how long a session goes with no turn and no speech before it ends: long
+// enough for someone to stop and think, short enough that a closed tab's session is soon
+// summarised. A starting value.
 const defaultSessionIdle = 5 * time.Minute
 
-// sessionSweep is how often each instance ends idle sessions: once a minute, so a session ends at
-// most a minute past its idle time, for one query on an index of live sessions. A round guess.
+// sessionSweep is how often each instance ends idle sessions. A round guess.
 const sessionSweep = time.Minute
 
 // sweepTimeout bounds one sweep, which touches only idle sessions and answers in milliseconds,
 // so a stalled database holds the sweeper no longer than until the next. A round guess.
 const sweepTimeout = 10 * time.Second
 
-// jobSettings say how each instance runs summaries; live turns come first:
-//   - Workers 1: a summary is a model call, and the model service runs one ask outside any session
-//     at a time, so live turns keep its other places; more workers would only wait on it;
-//   - Poll 1 s: a summary is wanted within seconds of the end (4 to 8 s measured), and one indexed
-//     query a second costs the database nothing worth measuring;
-//   - Timeout 4.5 min: a summary with data asks at most twice, each ask up to the model service's
-//     2 min deadline on an ask outside any session, and 30 s more reads and saves around them; a
-//     summary with data on Opus 5.5, on the developer's subscription, measured 8 to 12 s over
-//     sessions of two and five turns, so the limit holds a long session's slower read;
-//   - Lease 5 min: 30 s past the timeout, so a job still running is never taken by another;
-//   - Attempts 5, FirstWait 10 s, four times longer each time (10 s, 40 s, 160 s, 640 s): about 14
-//     minutes in all, through a model service restarting or a short outage, and the summary is only
-//     needed by the user's next session; a round guess;
-//   - KeepDone 7 days: long enough to look into a week of jobs, short enough that the table holds
-//     only what is in flight and recent; failed jobs stay. A round guess;
-//   - BusyWait 5 s, so 5 to 10 s with jitter: about a summary's own time (3 to 5 s measured), so
-//     the place the model service keeps for background asks has likely freed. A round guess.
+// jobSettings say how each instance runs summaries, which wait on the model service's one place
+// for background asks:
+//   - Workers 1: more would only wait on that place;
+//   - Poll 1 s: a summary is wanted within seconds of the session's end;
+//   - Timeout 4.5 min: two asks of up to 2 min each, plus 30 s to read and save;
+//   - Lease 5 min: 30 s past the timeout, so a running job is never taken by another;
+//   - Attempts 5, FirstWait 10 s, four times longer each time: about 14 minutes in all, past a
+//     model service restart or short outage; a round guess;
+//   - KeepDone 7 days: long enough to look into a week of jobs; a round guess;
+//   - BusyWait 5 s (5 to 10 s with jitter): about a summary's own time, so the place has likely
+//     freed; a round guess.
 var jobSettings = jobs.Settings{
 	Workers: 1, Poll: time.Second, Timeout: 270 * time.Second, Lease: 5 * time.Minute,
 	Attempts: 5, FirstWait: 10 * time.Second, KeepDone: 7 * 24 * time.Hour, BusyWait: 5 * time.Second,
 }
 
 // deliverySettings say how each instance runs deliveries to products' servers, on a runner of
-// their own, so a slow product's server never holds up a summary; the rest are as jobSettings but
-// Timeout 30 s, twice a delivery's 15 s deadline, and Lease 1 min, 30 s past it:
-//   - Workers 4: a delivery waits on another server, not on this machine, so several run at once;
-//     four let three slow products' servers hold one each for their 15 s while a fourth still
-//     delivers, for one idle poll a second each. A round guess, measured once products receive
-//     sessions;
-//   - Attempts 8: with the waits growing four times from 10 s, the last comes about 15 hours after
-//     the first, through an outage of the product's server lasting most of a day, or a product
-//     refusing deliveries until it holds a rotated secret, where the 5 a summary gets would give up
-//     after about 14 minutes. A round guess, revisited once products' outages are seen.
+// their own, so a slow server never holds up a summary. Otherwise as jobSettings, but Timeout is
+// 30 s, twice a delivery's 15 s deadline, and Lease 1 min:
+//   - Workers 4: a delivery waits on another server, so several run at once; a round guess;
+//   - Attempts 8: the last try comes about 15 hours after the first, past an outage lasting most
+//     of a day; a round guess.
 var deliverySettings = jobs.Settings{
 	Workers: 4, Poll: time.Second, Timeout: 30 * time.Second, Lease: time.Minute,
 	Attempts: 8, FirstWait: 10 * time.Second, KeepDone: 7 * 24 * time.Hour, BusyWait: 5 * time.Second,
@@ -156,9 +128,8 @@ const pruneSweep = time.Hour
 // sooner than Haiku 5.5 when both were measured through the subscription route.
 const defaultModel = "claude-sonnet-5-5"
 
-// defaultModelURL is the model service's own default port on this machine, so the two meet
-// without either being set. It names the address the service listens on rather than localhost,
-// which is tried as ::1 first, where another process could answer.
+// defaultModelURL is the model service's default port on this machine. It uses the address, not
+// localhost, which is tried as ::1 first, where another process could answer.
 const defaultModelURL = "http://127.0.0.1:8091"
 
 // defaultTTSURL is Kokoro-FastAPI's own port on this machine, where compose publishes it.
@@ -183,45 +154,34 @@ const defaultVoice = "af_heart"
 const defaultSpeechThreshold = 0.5
 
 // defaultPause is how long the user is quiet before speech asks whether they have finished: 0.2 s,
-// about the gap people leave before taking their turn in conversation, so the end-of-turn check,
-// which judges pauses this short, sets how soon the agent answers rather than the wait. A starting
-// value, tuned from measured turns.
+// about the gap people leave before taking their turn, so the end-of-turn check, not the wait,
+// sets how soon the agent answers. A starting value.
 const defaultPause = 200 * time.Millisecond
 
-// defaultMaxWait is how long the user may stay quiet before their turn is taken anyway: 3 s. About
-// 3 in 10 pauses within speech run past a second, people stopping to think, so a shorter wait cuts
-// them off, and a longer one leaves a user who has finished waiting when the check misjudges. A
-// starting value, tuned from measured turns.
+// defaultMaxWait is how long the user may stay quiet before their turn is taken anyway. Shorter
+// cuts off people stopping to think; longer leaves a finished user waiting when the check
+// misjudges. A starting value.
 const defaultMaxWait = 3 * time.Second
 
-// defaultInterruptSpeech is how much of the user's speech over the agent, counted in frames judged
-// speech, cuts in: 0.2 s, where two widely used voice agent frameworks start, so a single "Wait.",
-// about 0.3 to 0.4 s, stops the agent, and a click or a breath shorter than it doesn't. People
-// talking to an agent skip the "mm-hm"s they give a person, so nothing short needs letting
-// through. A starting value, tuned from measured sessions.
+// defaultInterruptSpeech is how much of the user's speech over the agent cuts in: 0.2 s, so a
+// single "Wait." stops the agent and a click or a breath doesn't. A starting value.
 const defaultInterruptSpeech = 200 * time.Millisecond
 
 // defaultMaxSpeech is the most audio one turn's speech may run to before it is taken with what was
-// heard: two minutes, matching the most audio the speech-to-text service holds in one utterance, so
-// none it is sent overflows. A long spoken answer, such as one to an interview question, runs past a
-// minute; two minutes is a round guess at one. It stops speech that never pauses, such as a
-// television left on, from running on, and keeps a turn's words well under what a turn may hold
-// (two minutes of speech is about 1,800 characters). Measured against real answers' lengths once
-// sessions are timed.
+// heard: the most the speech-to-text service holds in one utterance. It stops speech that never
+// pauses, such as a television left on, from running on.
 const defaultMaxSpeech = 2 * time.Minute
 
-// mostSpeech is the most VOICE_MAX_SPEECH may be: the two minutes of audio the speech-to-text
-// service holds in one utterance. A turn whose speech ran on past it would have the service drop
-// the utterance, and the turn would be lost instead of taken.
+// mostSpeech is the most VOICE_MAX_SPEECH may be: past the speech-to-text service's utterance
+// limit, it would drop the utterance and the turn would be lost.
 const mostSpeech = 2 * time.Minute
 
 // defaultClientDir is where the drop-in client's build writes it, from the repository's root, where
 // scripts/run.sh starts voice.
 const defaultClientDir = "web/dist-client"
 
-// startupCheck bounds the database read before serving. A database on this machine or in the
-// same region answers in milliseconds; the driver has no connect timeout of its own, so without
-// one an unreachable host hangs the start instead of failing it. A round guess.
+// startupCheck bounds the database read before serving; the driver has no connect timeout, so an
+// unreachable host would hang the start. A round guess.
 const startupCheck = 10 * time.Second
 
 func run(ctx context.Context, getenv func(string) string, log *slog.Logger) error {
@@ -265,8 +225,7 @@ func run(ctx context.Context, getenv func(string) string, log *slog.Logger) erro
 	if err != nil {
 		return err
 	}
-	// Ends idle sessions, runs background jobs and deletes old ones until voice stops, each waited
-	// for, so none runs past it; each job in hand is let go to run again.
+	// Each is waited for on stop, so none runs past voice; a job in hand is let go to run again.
 	sweepCtx, stopSweep := context.WithCancel(ctx)
 	var sweeper sync.WaitGroup
 	sweeper.Go(func() { sweep(sweepCtx, sessionSweep, "idle sessions ended", svc.EndIdle, log) })
@@ -284,11 +243,8 @@ func run(ctx context.Context, getenv func(string) string, log *slog.Logger) erro
 	defer audio.Close()
 	routes := api.NewRouter(cfg.key, productkey.NewKeys(productkeystore.New(pool)), time.Now, log)
 	registerRoutes(routes, svc, audio, catalog, newPublisher(cfg, agentsstore.New(pool), voices), cfg.clientDir)
-	// The server's own timeouts are round guesses that only bound misbehaving clients. A
-	// request's headers and body arrive in milliseconds, so 5s and 15s stop a client that opens
-	// connections and sends slowly; each route replaces the write timeout with its own deadline;
-	// a browser keeps its connection for the next turn, and 2 minutes covers a pause between
-	// typed turns without holding idle sockets for long.
+	// Round guesses that only bound misbehaving clients; each route replaces the write timeout with
+	// its own deadline. The idle timeout of 2 minutes covers a pause between typed turns.
 	srv := &http.Server{
 		Handler:           routes,
 		ReadHeaderTimeout: 5 * time.Second,
@@ -325,8 +281,7 @@ func registerRoutes(routes *api.Router, svc *conversation.Service, audio *speech
 }
 
 // newPublisher returns the checked publish the API's route calls. With the fake text-to-speech it
-// has no voice list to check against, as cmd/publish has none then, so the route and the script
-// accept and refuse the same files.
+// has no voice list, as in cmd/publish, so both accept and refuse the same files.
 func newPublisher(cfg config, store agents.Versions, voices conversation.VoiceList) *agents.Publisher {
 	if cfg.tts == "fake" {
 		voices = nil
@@ -364,10 +319,9 @@ func summaryJob(svc *conversation.Service) func(context.Context, uuid.UUID, uuid
 	}
 }
 
-// jobRunners returns this instance's job runners over store, each claiming only the kinds it
-// has handlers for: one for summaries and settling their status, run by summaries' settings, which wait on the model
-// service's one place for background asks, and one for deliveries, run by deliveries', which wait
-// on products' servers, so neither waits behind the other.
+// jobRunners returns this instance's job runners over store, each claiming only the kinds it has
+// handlers for: one for summaries and their settling, one for deliveries, so neither waits behind
+// the other.
 func jobRunners(store jobs.Store, summaries, deliveries jobs.Settings, svc *conversation.Service, d *conversation.Deliveries, log *slog.Logger) ([]*jobs.Runner, error) {
 	summary, err := jobs.NewRunner(store, summaries, log)
 	if err != nil {
@@ -383,10 +337,8 @@ func jobRunners(store jobs.Store, summaries, deliveries jobs.Settings, svc *conv
 	return []*jobs.Runner{summary, delivery}, nil
 }
 
-// deliveryJob runs a session's delivery to its workspace's webhook: one whose
-// webhook is stopped, or whose URL no longer meets the rule, fails at once,
-// logged with its session, since posting it again would change nothing until
-// the URL is set again.
+// deliveryJob runs a session's delivery to its workspace's webhook. A stopped webhook, or a URL
+// that no longer meets the rule, fails at once: retrying changes nothing until the URL is set again.
 func deliveryJob(deliveries *conversation.Deliveries) func(context.Context, uuid.UUID, uuid.UUID, conversation.DeliveryArgs) error {
 	return func(ctx context.Context, workspace, user uuid.UUID, args conversation.DeliveryArgs) error {
 		err := deliveries.Deliver(ctx, workspace, user, args)
@@ -397,9 +349,8 @@ func deliveryJob(deliveries *conversation.Deliveries) func(context.Context, uuid
 	}
 }
 
-// sweep runs do at once, then every interval until ctx is done, logging how
-// many rows it changed as done. A failed sweep is logged and the next tries
-// again.
+// sweep runs do at once, then every interval until ctx is done, logging how many rows it changed
+// as done. A failed sweep is logged and the next tries again.
 func sweep(ctx context.Context, every time.Duration, done string, do func(context.Context) (int, error), log *slog.Logger) {
 	tick := time.NewTicker(every)
 	defer tick.Stop()
@@ -423,16 +374,13 @@ func sweep(ctx context.Context, every time.Duration, done string, do func(contex
 	}
 }
 
-// shutdownGrace bounds the wait, once voice stops, for the requests it
-// cancelled to finish: a cancelled turn takes a few seconds at most to save
-// how it ended.
+// shutdownGrace bounds the wait, once voice stops, for cancelled requests to finish; a cancelled
+// turn takes a few seconds to save how it ended.
 const shutdownGrace = 10 * time.Second
 
-// serve answers requests on ln until ctx is done, then stops: it takes no new
-// requests, cancels those in flight, and waits up to grace for them to finish.
-// A turn can stream for far longer than a stopping service is given, so it is
-// ended, not waited for: saved lost, the way a turn whose caller went away is,
-// and its caller told.
+// serve answers requests on ln until ctx is done, then stops: no new requests, those in flight
+// cancelled, and a wait up to grace. A turn can stream far longer than that, so it is ended and
+// saved lost, as when its caller goes away.
 func serve(ctx context.Context, srv *http.Server, ln net.Listener, grace time.Duration) error {
 	requests, cancelRequests := context.WithCancel(context.Background())
 	defer cancelRequests()

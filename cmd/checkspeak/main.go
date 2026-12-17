@@ -3,9 +3,8 @@
 // Opus that Kokoro made, at the pace it is spoken; then it prints what voice heard, the reply, and
 // the time from the sentence's last packet to the reply's first audio packet. Given -greetings, it
 // instead starts that many sessions of an agent that opens and times each greeting's first audio
-// packet from the session's start and from its audio connection coming up. It wires only what it needs: a product's key to
-// start the session and the ticket that start hands back, and Kokoro's adapter. Use it through
-// .claude/skills/measure/check-speak.sh.
+// packet from the session's start and from its audio connection coming up. It wires only a
+// product's key and Kokoro's adapter. Use it through .claude/skills/measure/check-speak.sh.
 package main
 
 import (
@@ -39,15 +38,13 @@ var sentences = []string{
 	"The hardest part was keeping the read model consistent when events arrived out of order.",
 }
 
-// After the turns, the user asks, then cuts in on the reply's start; the second sentence opens
-// with no pause, so it is held from its first word.
+// After the turns, the user asks, then cuts in on the reply's start, with no pause before it.
 const (
 	asking = "What would you like to hear about next?"
 	cutIn  = "Actually I want to add something about the migration first."
 )
 
-// silence is one 20 ms Opus packet of silence, which a microphone sends between sentences, so
-// voice hears the pause after each.
+// silence is one 20 ms Opus packet of silence, sent between sentences.
 var silence = []byte{0xf8, 0xff, 0xfe}
 
 const (
@@ -146,8 +143,7 @@ func greet(ctx context.Context, n int, join func(note string) (*browser, string,
 	var fromStart, fromUp []time.Duration
 	for i := range n {
 		began := time.Now()
-		// A line of its own in each session's context, so each greeting reads its session's layers
-		// afresh, as every real session does; the agent's layer may come from cache, as it does in use.
+		// A line of its own in each session's context, so each greeting reads its layers afresh.
 		b, session, err := join(fmt.Sprintf("(Speed check session %s.)", uuid.NewV7()))
 		if err != nil {
 			return err
@@ -480,8 +476,7 @@ func (b *browser) interrupt(ctx context.Context, first, over [][]byte) (*outcome
 		return nil, 0, errors.New("the reply played to its end: speaking over it didn't cut in")
 	}
 	// The interrupted reply's packets come every 20 ms until it stops; the next reply's come a second
-	// or more later, after the rest of the speech, its pause and the model, so a gap of 200 ms, ten
-	// packets' worth and more than the network's jitter, ends the first.
+	// or more later, so a gap of 200 ms ends the first.
 	stopped := began
 	for _, at := range r.arrived {
 		if at.Sub(stopped) > 200*time.Millisecond {

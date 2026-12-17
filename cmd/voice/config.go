@@ -28,13 +28,11 @@ type config struct {
 	databaseURL string
 	workspace   uuid.UUID
 	key         ticket.Key
-	// modelURL is where the model service listens.
-	modelURL string
-	// audio says where browsers' audio arrives: the addresses of this machine that take it (none
-	// means its private and loopback ones), the one UDP port every connection shares (none gives
-	// each its own), and the addresses written into answers in place of the machine's own.
-	audio webrtctransport.Addresses
-	// maxAudio bounds the audio connections this server holds at once.
+	modelURL    string
+	// audio says where browsers' audio arrives: the addresses that take it (none means private and
+	// loopback ones), the one UDP port every connection shares (none gives each its own), and the
+	// addresses written into answers in place of the machine's own.
+	audio    webrtctransport.Addresses
 	maxAudio int
 	// tts names what speaks replies, kokoro or fake; ttsURL is where Kokoro-FastAPI listens; voice
 	// is the service's own voice, for sessions whose start and agent name none; firstAudio bounds the wait for a phrase's first audio.
@@ -42,24 +40,17 @@ type config struct {
 	ttsURL     string
 	voice      string
 	firstAudio time.Duration
-	// detection names what notices speech, silero or fake; listening sets how speech notices the
-	// user speaking, pausing and cutting in.
+	// detection names what notices speech, silero or fake.
 	detection string
 	listening speech.Listening
-	// sttURL is where the speech-to-text service takes the realtime transcription API, and
-	// turnCheckURL where its end-of-turn check listens.
+	// sttURL takes the realtime transcription API; turnCheckURL is the end-of-turn check.
 	sttURL       string
 	turnCheckURL string
 	// stt and endOfTurn are the clients for those addresses, built once where the addresses are read.
 	stt       *realtime.SpeechToText
 	endOfTurn *smartturn.EndOfTurn
-	// clientDir is the folder voice serves the drop-in client from.
 	clientDir string
-	// settings bound, in characters, what a session loads from user context, what a product
-	// sends as session context and as screen input, what a session carries of the sessions
-	// before it, and the words of a turn; bound how long a
-	// turn runs; and name the model that answers turns.
-	settings conversation.Settings
+	settings  conversation.Settings
 }
 
 // loadConfig reads every setting from the environment, one loader per area, in the order the
@@ -201,8 +192,7 @@ func (cfg *config) loadListening(getenv func(string) string) (err error) {
 	if cfg.listening.MaxWait <= cfg.listening.Pause {
 		return fmt.Errorf("VOICE_MAX_WAIT: %s is no longer than the pause, %s, which comes first", cfg.listening.MaxWait, cfg.listening.Pause)
 	}
-	// Audio that stops coming counts as at most speech.MaxMissing of silence, so a longer wait
-	// would never be up while the user's audio is lost.
+	// Lost audio counts as at most speech.MaxMissing of silence, so a longer wait would never be up.
 	if cfg.listening.MaxWait > speech.MaxMissing {
 		return fmt.Errorf("VOICE_MAX_WAIT: %s is longer than %s, the most silence lost audio counts as", cfg.listening.MaxWait, speech.MaxMissing)
 	}
@@ -212,10 +202,9 @@ func (cfg *config) loadListening(getenv func(string) string) (err error) {
 	if cfg.listening.MaxSpeech, err = positiveDuration(getenv, "VOICE_MAX_SPEECH", defaultMaxSpeech); err != nil {
 		return err
 	}
-	// Speech over the agent cuts in once its frames judged speech add up to the interrupt speech, so
-	// a turn's speech must run longer for continuous speech to be held before it reaches its most.
-	// Scattered frames a pause apart, which take longer to add up, may reach the most first and are
-	// passed over: they are noise.
+	// Continuous speech cuts in once it adds up to the interrupt speech, so a turn's most must be
+	// longer for it to be held. Scattered frames take longer to add up, may reach the most first, and
+	// are passed over as noise.
 	if cfg.listening.MaxSpeech <= cfg.listening.InterruptSpeech {
 		return fmt.Errorf("VOICE_MAX_SPEECH: %s is no longer than the interrupt speech, %s, so even continuous speech over the agent would reach it before it could cut in", cfg.listening.MaxSpeech, cfg.listening.InterruptSpeech)
 	}
