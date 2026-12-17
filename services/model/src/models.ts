@@ -25,12 +25,12 @@ interface ModelRow {
   // be higher, which thinking turned off refuses.
   ownEffort: Effort;
   // The prompt size in tokens past which the model slows or forgets, for limits per agent later;
-  // nothing reads it yet, and it is unknown until the model tests measure it.
+  // nothing reads it yet, and it is unknown until the performance test measures it.
   slowsPastTokens?: number;
 }
 
 // Every row starts at the least effort: a spoken reply is short and plain, and the least effort
-// reaches its first word soonest. The model tests measure each model's own effort against it.
+// reaches its first word soonest. The performance test measures each model's own effort against it.
 export const models: Record<string, ModelRow> = {
   "claude-haiku-5-5": { thinkingOff: "disabled", effort: "low", ownEffort: "medium" },
   "claude-sonnet-5-5": { thinkingOff: "between_tools", effort: "low", ownEffort: "high" },
@@ -43,7 +43,7 @@ export type ReplySettings = Partial<Pick<ModelRow, "thinkingOff" | "effort">>;
 // with a guessed setting that could leave it thinking before every word. An ask outside any
 // session, such as a summary, and an ask with a schema are waited on by nobody, so each turns
 // thinking off where the row can and asks for the model's own effort; a model with no row keeps
-// all its defaults there. The override, set for the model tests, replaces the row's effort on live
+// all its defaults there. The override, set for the performance test, replaces the row's effort on live
 // replies, "default" with the model's own.
 export function replySettings(
   request: ReplyRequest,

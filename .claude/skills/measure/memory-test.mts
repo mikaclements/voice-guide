@@ -451,7 +451,7 @@ export function renderMemory(
   return lines;
 }
 
-// The marker, on the default effort's model service, as speed-test.sh starts it.
+// The marker, on the default effort's model service, as performance-test.sh starts it.
 const MARKER = "claude-opus-5-5";
 // The model service's cap on an answer outside any session, which bounds what a marking can cost.
 const MARK_OUTPUT_TOKENS = 16_000;

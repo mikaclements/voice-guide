@@ -61,7 +61,7 @@ export interface Settings {
   // The API key, read for claude-api only, the one provider that bills it; never logged.
   apiKey?: string;
   maxTokens: number;
-  // Replaces the effort each model's row sets, on live replies, for the model tests that compare
+  // Replaces the effort each model's row sets, on live replies, for the performance test, which compares
   // efforts; unset, each row's own.
   effort?: EffortOverride;
   host: string;
