@@ -106,9 +106,6 @@ test("sends the layers as cached system blocks and the conversation with the new
   const params = calls[0]?.params;
   assert.equal(params?.model, "claude-sonnet-5-5");
   assert.equal(params?.max_tokens, 512);
-  // The agent's layer is shared by every session of its version, and the last layer closes what
-  // this session keeps the same; the conversation so far is cached at its last saved message, and
-  // the new words, with any screen input in them, come after it.
   assert.deepEqual(params?.system, [
     { type: "text", text: "You are an interviewer.", cache_control: cached },
     { type: "text", text: "<document>Built a queue.</document>", cache_control: cached },

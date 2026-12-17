@@ -5,8 +5,7 @@
 #   .claude/skills/measure/check-model.sh [MODEL] [PROVIDER] [TURNS]    defaults: claude-sonnet-5-5, claude-subscription, 3
 # With claude-subscription this calls the real model on your Claude login and draws from its usage
 # limits, with claude-api it bills the API key in .env; PROVIDER=fake costs nothing. It starts a model service of its own on MODEL_PORT (8091
-# unless set), so it refuses a port another holds, scripts/run.sh's say: that one's replies, maybe
-# on another provider, would be measured instead. Run `npm ci` once first; needs jq.
+# unless set) and refuses a port another holds. Run `npm ci` once first; needs jq.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 . scripts/lib/env.sh
@@ -23,14 +22,12 @@ work=$(mktemp -d)
 ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY:-}" MODEL_PROVIDER="$provider" MODEL_PORT="$port" \
   node services/model/src/main.ts >/dev/null &
 pid=$!
-# Waits for it to stop too, so the port is free once this script ends. Each step may fail, as on a
-# process that already exited, without changing how the script exits.
+# Waits for it to stop too, so the port is free once this script ends.
 trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; rm -rf "$work"' EXIT
 
 # Whether the process started here is the one listening on the port, so no other answers for it.
 ours() { lsof -nP -a -p "$pid" -iTCP:"$port" -sTCP:LISTEN >/dev/null; }
-# It listens after 0.2 s on this Mac; 10 s allows a cold start on a slower machine, and a process
-# that exits ends the wait at once.
+# 10 s allows a cold start on a slower machine; a process that exits ends the wait at once.
 for _ in $(seq 100); do
   kill -0 "$pid" 2>/dev/null || break
   ours && break

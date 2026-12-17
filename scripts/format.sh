@@ -27,9 +27,8 @@ ruff() {
     echo "scripts/format.sh: uv is not installed; it runs Ruff on the Python files." >&2
     exit 1
   fi
-  # Ruff at the version uv.lock holds, in a tool environment of uv's own, so checking a commit
-  # uses the version being committed and never syncs the developer's environment to a lockfile
-  # half staged.
+  # Ruff at uv.lock's version, in uv's own tool environment, so a check uses the version being
+  # committed and never syncs the developer's environment to a lockfile half staged.
   local version
   version="$(awk '/^name = "ruff"$/ { getline; split($0, v, "\""); print v[2] }' services/stt/uv.lock)"
   uvx --quiet "ruff@$version" "$@"

@@ -3,9 +3,8 @@
 # interviewer the way a company's own site would. Run scripts/run.sh first, in another terminal.
 # Its server starts sessions with the development product key from .env, which the browser never
 # sees, and hears each ended session at its webhook, whose secret it reads from .env too.
-# Unlike the other scripts this one doesn't load .env into the board's process: the board reads the
-# three settings it needs (VOICE_DEV_PRODUCT_KEY, VOICE_ADDR, JOB_BOARD_WEBHOOK_SECRET) itself and
-# never sees the signing key or the database address.
+# Unlike the other scripts it doesn't load .env: the board reads VOICE_DEV_PRODUCT_KEY, VOICE_ADDR and
+# JOB_BOARD_WEBHOOK_SECRET itself and never sees the signing key or the database address.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

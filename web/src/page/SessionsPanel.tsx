@@ -74,8 +74,7 @@ export const continuesFor = (offered: PastSession[][], conversation: string) =>
   offered.find((c) => c[0].conversation === conversation)?.[0].id;
 
 // What a press of Start continues, from the listed sessions and the pick: the picked conversation's
-// newest session while it is one of the chosen agent's, else none, a new conversation. The form's
-// button, the conversation's own Start again and the start sent all go by this one answer.
+// newest session while it is one of the chosen agent's, else none, a new conversation.
 export function pressFor(sessions: PastSession[], agentId: string, conversation: string) {
   const offered = pickable(sessions, agentId);
   const continues = continuesFor(offered, conversation);
@@ -95,10 +94,8 @@ export function startLabel(
 }
 
 // Whether the past sessions are read again after a start, given what it failed with, if anything.
-// A session started is its conversation's newest, and a 409 names a newer one to continue. A start
-// with no answer from voice, a 5xx or the network, may still have started its session: the list
-// stays, so the next press repeats the same start under the same request ID and gets that session
-// back, rather than continuing it under a new one.
+// A start with no answer, a 5xx or the network, may still have started its session: the list
+// stays, so the next press repeats it under the same request ID and gets that session back.
 export function relistAfter(failure: unknown): boolean {
   if (failure === undefined) return true;
   // Read by its type, not its class, so a copy of the client module loaded apart, as the page's
@@ -136,13 +133,10 @@ type StartFormProps = {
   // The chosen agent's conversations to continue, and the one picked, empty for a new one.
   conversations: PastSession[][];
   conversation: string;
-  // Whether a start continues the picked conversation.
   continuing: boolean;
-  // Whether the agents are being listed.
   listing: boolean;
   // Whether there is a session on the page, so Start starts another, and whether it is over.
   session: "none" | "live" | "over";
-  // Whether a start is on its way.
   starting: boolean;
   // Whether a preview of the agent's voice is being fetched or played.
   previewing: boolean;
@@ -165,10 +159,8 @@ type StartFormProps = {
   };
 };
 
-// What a start carries: the agent, and folded beneath it, since they are changed now and then, the
-// voice and speed it speaks in and the documents of session context, which start as the placeholder
-// user's files, a line saying what they are set to; one Start sends them. Once there is a session,
-// Start again steps back, as the conversation holds what to do next.
+// What a start carries: the agent, and folded beneath it the voice, speed and documents of session
+// context, which start as the placeholder user's files; one Start sends them.
 export function StartForm(props: StartFormProps) {
   const {
     agents,
@@ -369,10 +361,8 @@ type PastOn = {
   cancelDelete(): void;
 };
 
-// The placeholder user's conversations, each once by its newest session, newest first: for each, the
-// agent, when that session started and how long it ran, how many sessions the conversation holds when
-// more than one, a badge while it is live or its summary isn't written, and the conversation's newest
-// written summary's first lines, which a press opens whole, and beside each, Continue and Delete.
+// The placeholder user's conversations, each once by its newest session, newest first, with its
+// newest written summary's first lines, which a press opens whole, and Continue and Delete.
 export function PastSessions(props: PastSessionsProps) {
   const { sessions, agentName, loading, error, refresh, confirming, deleting, busy, continuable } =
     props;
@@ -438,9 +428,8 @@ export function PastActions(props: {
   );
 }
 
-// Delete's confirm, in the page rather than window.confirm, which holds the whole page until
-// answered. Keep it takes the focus as it opens, which also scrolls the confirm into view, so Enter
-// keeps the conversation.
+// Delete's confirm, in the page rather than window.confirm; Keep takes the focus as it opens, so
+// Enter keeps the conversation.
 function ConfirmDelete(props: { deleting: boolean; on: PastOn }) {
   const keep = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -522,13 +511,10 @@ export function noSummary(newest: PastSession): string {
 
 // The sessions panel: it loads the voices, the documents the chosen agent asks for and the past
 // sessions from the page's dev server, and hands a start with the settings to the page's own start.
-// children, the conversation, come first: to the right of the start form and the past sessions on a
-// wide screen, above them on a narrow one, and only once there is a session; it is told whether a
-// start continues the picked conversation, so its own Start again says so.
+// children, the conversation, is told whether a start continues the picked conversation.
 export function SessionsPanel(props: {
   agents: Agent[];
   agentId: string;
-  // Whether the agents are being listed.
   listing: boolean;
   onAgent(id: string): void;
   // Whether there is a session on the page, and whether it is over.

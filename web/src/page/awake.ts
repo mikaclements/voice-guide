@@ -1,17 +1,14 @@
 // Keeps the device's display on while a session is live, with a screen wake lock (W3C Screen Wake
 // Lock API): a phone that turns its display off stops the microphone, so voice hears silence and
 // ends the session as idle. The browser lets go of the lock whenever the page is hidden, so it is
-// asked for again each time the page shows while a session still wants it. Where the browser has
-// no wake lock, or refuses one, the session goes on without it, with a quiet note.
+// asked for again each time the page shows while a session still wants it.
 
 // What the page says while the display may turn off during a session.
 export const mayTurnOff =
   "This browser won't keep the display on: on a phone, the microphone stops when it turns off.";
 
 // How long the display stays on with nothing new in the session: voice's default idle time, five
-// minutes, and the minute its sweep may take to end the session. A session ended idle tells the page
-// nothing until its next turn, so without this a phone left in a quiet room would stay lit. The page
-// can't read voice's setting; a longer one lets the display turn off first, as it did without a lock.
+// minutes, and the minute its sweep may take to end the session.
 export const quietMs = 6 * 60_000;
 
 // The parts of the browser it uses, so tests hand it fakes.

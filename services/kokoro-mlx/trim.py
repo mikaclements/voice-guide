@@ -13,10 +13,8 @@ RATE = 24000  # Kokoro's sample rate
 SILENT = 10 ** (-45 / 20)
 # Kept before the first sound, so a quiet start, an "h" or an "f", isn't cut: the container's 50 ms.
 LEAD_S = 0.05
-# From the end of one phrase's sound to the start of the next's, this phrase's tail and the next
-# one's lead together, after a full stop or a question: the container's default, 410 ms, which
-# sounds like a speaker's pause between sentences; shorter after an exclamation or a comma, by its
-# multipliers.
+# From the end of one phrase's sound to the start of the next's, after a full stop or a question:
+# the container's default, 410 ms; shorter after an exclamation or a comma, by its multipliers.
 PAUSE_S = 0.41
 PAUSE_AFTER = {"!": 0.9, ",": 0.8}
 

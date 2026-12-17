@@ -34,9 +34,8 @@ REQUEST_DEADLINE_S = 10
 # phrase being only an emoji: a short silence, so the phrase isn't counted as failed.
 SILENCE = np.zeros(int(RATE * 0.3), dtype=np.int16)
 
-# The libraries' warnings can quote a phrase or its phonemes, which hold what the user said; this
-# server logs a failure by its type instead. Their prints go to standard output, which the script
-# discards.
+# The libraries' warnings can quote a phrase, which holds what the user said, so this server logs a
+# failure by its type instead; their prints go to standard output, which the script discards.
 logging.disable(logging.WARNING)
 
 model_dir = Path(sys.argv[1])

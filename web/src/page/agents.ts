@@ -1,6 +1,5 @@
-// The Agents tab's calls, served by the page's dev server: it lists the agent files, reads agents
-// from voice, writes the form to an agent's file and publishes it, all with the product key, which
-// never reaches the page.
+// The Agents tab's calls, served by the page's dev server with the product key, which never reaches
+// the page.
 import { problemFrom } from "../client/api.ts";
 
 export type AgentFile = {
@@ -62,9 +61,7 @@ export async function readAgent(
 
 // Has the dev server write the settings to the agent's file and publish it, and answers how it went
 // with the version voice now holds. modified is when the page's list says the file was modified, so
-// a file changed since isn't overwritten; a new agent has none. What voice refuses in the file is
-// told as its refusal, in the loader's or the check's own words. The file is written before voice is
-// asked, so when voice refuses it or can't be reached, the file keeps what was sent.
+// a file changed since isn't overwritten; a new agent has none.
 export async function publishAgent(
   settings: AgentSettings & { modified?: number },
   fetcher: typeof fetch = fetch,

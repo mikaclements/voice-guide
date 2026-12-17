@@ -10,7 +10,6 @@ conflict's markers.
 Run it from any folder: python3 scripts/lib/check_docs.py
 Exits with status 1 and lists every problem found.
 With --fix-index, first rebuilds the decision index (Appendix C) from the decisions, in reading order.
-Labels are never renumbered: each keeps the number it was created with.
 """
 import os
 import re
@@ -18,8 +17,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Every path below is relative to the repository root, found from this file's own place in it, so
-# the check reads the same docs whatever folder it is run from.
 os.chdir(Path(__file__).resolve().parents[2])
 
 DESIGN = Path("docs/reference/architecture.md")

@@ -34,9 +34,8 @@ export class Starter {
       }
       return session;
     } catch (err) {
-      // Kept unless voice itself answered with a refusal: the product's server turning the page
-      // away (a missing context block, a bad body) means voice never saw this try, so an earlier
-      // one it may have taken is still the one to repeat.
+      // Kept unless voice itself answered with a refusal: a refusal by the product's server means
+      // voice never saw this try, so an earlier one it may have taken is still the one to repeat.
       const voiceAnswered = err instanceof ProblemError && err.fromVoice;
       const keep = !voiceAnswered || keepRequestId(failure(err), retry);
       this.kept = keep ? { key, requestId } : undefined;

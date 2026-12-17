@@ -26,8 +26,7 @@ if [ ! -f .env ]; then
     echo "could not generate a signing key (is openssl installed?)" >&2
     return 1
   fi
-  # Readable only by this user, and written whole or not at all. Nothing after this runs on a
-  # failure, so no step leaves a .env that holds less.
+  # Nothing after this runs on a failure, so no step leaves a .env that holds less.
   rm -f .env.tmp
   if ! (umask 077 && sed "s/^VOICE_TICKET_KEY=.*/VOICE_TICKET_KEY=$key/" .env.example >.env.tmp && mv .env.tmp .env); then
     rm -f .env.tmp
@@ -81,9 +80,8 @@ fi
 unset shell_key
 eval "$env_given"
 unset env_given env_name
-# Only the model service gets the API key. It stays in this shell but is not exported, so nothing
-# else a script starts (voice, the seed, the page's build) holds it. A script that starts the model
-# service passes the key on that one command.
+# Only the model service gets the API key: unexported, so nothing else a script starts holds it; a
+# script that starts the model service passes it on that one command.
 export -n ANTHROPIC_API_KEY
 # The compose database, unless .env names another.
 : "${DATABASE_URL:=postgres://voice:voice@127.0.0.1:5432/voice?sslmode=disable}"

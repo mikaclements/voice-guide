@@ -1,12 +1,9 @@
-// The transcript follows the conversation: while the user reads along at its bottom, each new line,
-// and each reply as it grows, lands in view; once they scroll up to reread, it stays put until they
-// scroll back down or jump to the latest line. The transcript scrolls in a box of its own on every
-// screen, so only that box's own scrolling counts, never the page's.
+// The transcript follows the conversation while the user reads along at its bottom, and stays put
+// once they scroll up. Only the transcript's own box scrolls, never the page.
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 // How far above its bottom the transcript may be scrolled and still count as reading along: a few
-// pixels, for a layout in fractions of a pixel, since the box stops at its own bottom; any more and a
-// small scroll up while a reply streams in would be pulled back down. As the drop-in element does.
+// pixels, for a layout in fractions of a pixel.
 export const followSlackPx = 4;
 
 // Whether the transcript should keep following, from how far its box is scrolled: yes while what
@@ -15,10 +12,8 @@ export function follows(box: { scrollTop: number; clientHeight: number; scrollHe
   return box.scrollHeight - box.scrollTop - box.clientHeight <= followSlackPx;
 }
 
-// The ref for the transcript's box, kept scrolled to its bottom each time drawn, what the session
-// shows, changes, while the user reads along; whether they paused it by scrolling up; and a jump
-// back to the latest line. Whether they read along is measured on each scroll of the box and once
-// each change is in, so it stands as it was before the next change grows the transcript.
+// The ref for the transcript's box, kept scrolled to its bottom each time drawn changes while the
+// user reads along; whether they paused it by scrolling up; and a jump back to the latest line.
 export function useFollow(drawn: unknown): {
   box: RefObject<HTMLElement | null>;
   paused: boolean;

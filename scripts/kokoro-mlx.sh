@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Runs Kokoro natively on this Mac's GPU through Apple's MLX (services/kokoro-mlx/server.py), as
-# a stand-in for a dedicated text-to-speech server with a GPU. Unlike PyTorch on the Apple GPU, MLX
-# takes no extra time the first time it meets a phrase of a new length, and its memory stays flat.
+# a stand-in for a dedicated text-to-speech server with a GPU.
 # The same model and voice (af_heart) behind the part of Kokoro-FastAPI's API voice uses, Ogg Opus
 # included, so voice doesn't change; point VOICE_TTS_URL at it (scripts/run.sh does with
 # KOKORO=mlx).
@@ -42,9 +41,6 @@ require_free_port "$port" "set KOKORO_MLX_PORT"
 # this shell runs under Rosetta. The test is for python, not the folder, so an interrupted first run
 # is redone. The model's folder is marked with its revision once
 # complete, so an interrupted or older download is fetched again.
-# The note shows only when something will be installed: no venv yet, packages last synced from
-# another requirements.txt or Python (the venv keeps a fingerprint of both), or the model not yet at
-# its revision.
 packages="$(cat .python-version requirements.txt | shasum -a 256)"
 if [ ! -x "$dir/venv/bin/python" ] || [ "$(cat "$dir/venv/.packages" 2>/dev/null)" != "$packages" ] ||
   [ "$(cat "$dir/model/.revision" 2>/dev/null)" != "$MODEL_REVISION" ]; then
@@ -69,8 +65,7 @@ echo "starting Kokoro on MLX at http://127.0.0.1:$port (log: $log)"
 HF_HUB_OFFLINE=1 "$dir/venv/bin/python" server.py "$dir/model" "$port" >/dev/null 2>"$log" &
 server=$!
 
-# Only the model load and one phrase spoken are timed now that the downloads are done: 60 s, a round
-# guess (about 2 s here).
+# 60 s, a round guess, for the model load and one phrase now that the downloads are done.
 if wait_http -f -p "$server" -n 300 -i 0.2 "http://127.0.0.1:$port/health"; then
   echo "Kokoro is ready at http://127.0.0.1:$port"
   wait "$server" || true

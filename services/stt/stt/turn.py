@@ -1,6 +1,5 @@
 """The end-of-turn check: POST /v1/turn/check with up to 8 s of the user's latest audio, answered
-with whether they have finished speaking. It sits outside the realtime API, so a speech-to-text
-service swapped in for this one doesn't take the check with it.
+with whether they have finished speaking.
 """
 
 import asyncio
@@ -116,8 +115,7 @@ def register(
     application[MODEL] = model
     application[QUEUE] = {"queued": 0, "max_queued": max_queued, "stale_after": stale_after}
     # Checks have a thread of their own, so one never waits behind recognition, which holds the
-    # shared threads while its calls take turns; one, as a check takes tens of milliseconds and
-    # comes once per pause.
+    # shared threads while its calls take turns.
     application[CHECKS] = ThreadPoolExecutor(1, thread_name_prefix="turn-check")
 
     async def stop_checks(app: web.Application) -> None:

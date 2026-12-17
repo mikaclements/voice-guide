@@ -29,18 +29,13 @@ const refusals: Record<string, "taken" | "refused" | "busy"> = {
 // Follows the reply to a turn: its text as it arrives, then how it ended.
 export type Follow = (onText: (text: string) => void) => Promise<TurnEnd>;
 
-// What the page does with a turn the user speaks: shows the words as voice hears them, and, once
-// voice takes the turn with them, follows its reply. No words, once final, means nothing was heard;
-// lost, that voice couldn't hear it all and took no turn, so the words heard are the user's to send
-// or say again.
+// What the page does with a turn the user speaks. No words, once final, means nothing was heard;
+// lost, that voice took no turn, so the words heard are the user's to send or say again.
 type OnUserSpeech = (requestId: string, words: string, follow?: Follow, lost?: boolean) => void;
 
-// Turns on the data channel: text as it arrives, the ending, then spoken, or interrupted when a turn
-// sent meanwhile cut the reply short; the interrupted turn's last messages may come after the new
-// turn is sent, so each turn waits under its request ID. A voice that doesn't take interrupts
-// refuses a turn sent mid-reply as busy, and the page gives the words back. Turns the user speaks
-// come from voice, under request IDs it makes, first as the words it hears. Once the channel opens,
-// what the product's screen shows goes on it too, ahead of the turns it goes with.
+// Turns on the data channel: an interrupted turn's last messages may come after the new turn is
+// sent, so each turn waits under its request ID; turns the user speaks come under IDs voice makes.
+// Once the channel opens, the product's screen goes on it too, ahead of the turns it goes with.
 export class ChannelTurns implements Turns {
   readonly interrupts = true;
   private readonly send: (msg: string) => void;
@@ -200,11 +195,9 @@ const openWaitMs = 10_000;
 // seconds; past 3s the server is taken as gone and the page reconnects, to any server.
 const recoverWaitMs = 3000;
 
-// Asks for the microphone, with the browser's echo canceller on so the agent's voice, which arrives
-// over the connection, is taken out of what the user says and they can talk over it; noise
-// suppression and gain control keep speech even for speech detection. Undefined when the user
-// refuses, there is no microphone, or the page can't ask: the session goes on in typing. A refusal,
-// by the user or the browser's settings, calls onRefused, so the page can say how to allow it.
+// Asks for the microphone, with the browser's echo canceller on so the user can talk over the agent.
+// Undefined when the user refuses, there is no microphone, or the page can't ask: the session goes
+// on in typing. A refusal calls onRefused, so the page can say how to allow it.
 export async function microphone(
   media: Pick<MediaDevices, "getUserMedia"> | undefined,
   onRefused: () => void = () => {},
@@ -235,9 +228,7 @@ export type AudioOptions = {
 export type Microphone = { stop(): void; mute(on: boolean): void; given: Promise<boolean> };
 
 // Offers audio both ways at once, with no track yet, so neither the connection nor typing waits on
-// the microphone prompt, which the user may leave unanswered. A microphone given joins the same
-// transceiver, which needs no new offer; one refused or missing leaves it without a track, so only
-// the agent's voice flows.
+// the microphone prompt; a microphone given joins the same transceiver, needing no new offer.
 export function sendMicrophone(
   pc: Pick<RTCPeerConnection, "addTransceiver">,
   mic: Promise<MediaStream | undefined>,
@@ -340,8 +331,7 @@ export async function openAudio(
     }
     dc.bufferedAmountLowThreshold = screenSendBelow;
     dc.onbufferedamountlow = () => turns.drained();
-    // Tells voice the data channel is open, since voice can't send on it before then; voice answers
-    // ready.
+    // Voice can't send on the data channel before it opens; it answers this with ready.
     dc.send(JSON.stringify({ type: "warm" }));
     turns.opened(() => dc.bufferedAmount);
     return {

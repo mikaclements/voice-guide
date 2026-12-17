@@ -15,8 +15,7 @@ SIZES = {
     "medium": ModelArch.MEDIUM_STREAMING,
 }
 
-# Moonshine's own default: rough text about twice a second, each pass costing CPU, so a shorter
-# interval is a trade measured first.
+# Moonshine's own default: rough text about twice a second, each pass costing CPU.
 UPDATE_INTERVAL = 0.5
 
 

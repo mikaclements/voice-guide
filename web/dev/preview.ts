@@ -19,8 +19,7 @@ export function previewSentence(voice: string): string {
 // Voice's default when neither the start nor the agent names a voice, as voice reads it.
 const defaultVoice = process.env.VOICE_TTS_VOICE || "af_heart";
 
-// One sentence takes Kokoro well under a second on this machine; 15 s is a round guess that also
-// covers its first call, which loads the model.
+// A round guess that also covers Kokoro's first call, which loads the model.
 const kokoroTimeoutMs = 15_000;
 
 export type Previews = {

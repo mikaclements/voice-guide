@@ -12,8 +12,7 @@ import { ProblemError, sessionEndedType } from "./api.ts";
 type Failure = "taken" | "refused" | "busy" | "unsure";
 
 // Whether the next send of the same words repeats this one's request ID: only when voice may have
-// taken it. A fresh send turned away as busy wasn't taken, so the next is a new request; keeping its
-// ID would make a later send of the same words look like a repeat of a turn never taken.
+// taken it. A fresh send turned away as busy wasn't taken, so the next is a new request.
 export function keepRequestId(f: Failure, retry: boolean): boolean {
   return f === "unsure" || (f === "busy" && retry);
 }

@@ -28,9 +28,8 @@ export type AgentForm = {
   persona: string;
 };
 
-// The model names the form offers; voice-guide has no route listing models, so the page keeps them,
-// and Other takes any name the loader accepts. An agent's own model answers live turns, which the
-// model service refuses on a model it can't turn thinking off for: Sonnet and Haiku alone.
+// The model names the form offers, since voice-guide has no route listing them; Other takes any name.
+// Live turns are refused on a model the model service can't turn thinking off for: Sonnet and Haiku.
 export const agentModels = ["claude-sonnet-5-5", "claude-haiku-5-5"];
 // A summary is written after the session, when nobody waits on it, so its model may think: Opus too.
 export const summaryModels = ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"];

@@ -26,9 +26,8 @@ import {
 } from "../settings.ts";
 import { SessionProcesses } from "./session-processes.ts";
 
-// What the provider needs of the SDK's query: messages read one at a time, so one Claude Code
-// process answers many turns, and a way to stop that process that settles once it has exited, or
-// once the SDK stops waiting for it after 2s and kills it.
+// What the provider needs of the SDK's query: messages read one at a time, and a stop that settles
+// once the process has exited, or once the SDK kills it after 2s.
 type SessionQuery = AsyncIterator<SDKMessage> & AsyncDisposable;
 export type QueryFn = (params: {
   prompt: AsyncIterable<SDKUserMessage>;
@@ -39,12 +38,8 @@ export type QueryFn = (params: {
 // real turn, so this is only a backstop against a runaway loop.
 const maxTurns = 4;
 
-// Claude on the developer's own subscription, reached through the Claude Agent SDK, which runs
-// Claude Code: free during development, for personal use only. One Claude Code process is kept per
-// session between turns, its session process, so a turn skips the process start and reads earlier
-// turns from cache. The session process is a disposable cache of the conversation: voice sends the
-// whole conversation every time, and a session process that hasn't seen exactly that conversation
-// is replaced by a fresh one.
+// Claude on the developer's own subscription through the Claude Agent SDK, for personal use only.
+// A session process kept per session is replaced when it hasn't seen exactly the conversation sent.
 export function claudeSubscriptionProvider(
   query: QueryFn = sdkQuery,
   env: NodeJS.ProcessEnv = process.env,
@@ -64,9 +59,8 @@ export function claudeSubscriptionProvider(
     sessionProcessIdleMs = DEFAULT_SESSION_PROCESS_IDLE_MS,
     effort,
   } = limits;
-  // Claude Code reads instructions, settings and memory from where it runs; an empty folder
-  // keeps everything the agent didn't declare away from the model. Made at the first start, so a
-  // service that never starts a process leaves no folder behind, however it ends.
+  // Claude Code reads instructions, settings and memory from where it runs, so it runs in an empty
+  // folder, made at the first start.
   let cwd: string | undefined;
   const sessionProcesses = new SessionProcesses<SessionProcess>(
     maxSessionProcesses,
@@ -150,13 +144,8 @@ export function claudeSubscriptionProvider(
         if (process && answered && !closed) sessionProcesses.put(sessionId, process);
         else {
           process?.close();
-          // A reply its caller cancelled is most often asked again at once, with the user's words
-          // merged or the reply before cut: a process started now, which has seen nothing yet,
-          // takes that ask without waiting for Claude Code to start. Not in place of another
-          // session's kept process, nor after this service's deadline or once closing, when no ask
-          // follows. A cancel that is in fact the caller's own deadline, voice's being shorter than
-          // this one, looks the same and starts one too: it is a place that was free, closed after
-          // the idle time like any kept process, so it never costs another session its process.
+          // A cancelled reply is most often asked again at once, so a fresh process is started for
+          // it, unless it would take another session's kept process, past the deadline or closing.
           const deadline = (signal.reason as Error | undefined)?.name === "TimeoutError";
           if (process && signal.aborted && !deadline && !closed && sessionProcesses.hasRoom())
             sessionProcesses.put(sessionId, start(request, asked));
@@ -179,9 +168,8 @@ type Crash = Record<string, string | number>;
 const ended = (crash?: Crash) =>
   new ProviderError("unavailable", "agent SDK: stream ended without a result", crash);
 
-// What a crash says without its message, which ends with what Claude Code printed and can quote
-// the user: the SDK tags its error with a fixed class and the exit code or signal. Only plain
-// names and whole numbers are kept.
+// What a crash says without its message, which can quote the user: the SDK's fixed error class and
+// the exit code or signal, plain names and whole numbers only.
 function crashOf(err: unknown): Crash {
   const { errorClass, exitCode, signal } = (err ?? {}) as Record<string, unknown>;
   const crash: Crash = {
@@ -193,9 +181,8 @@ function crashOf(err: unknown): Crash {
   return crash;
 }
 
-// The session process: one Claude Code process kept for one session. It has seen `seen`, the
-// conversation as voice records it, and continues a request only if the request's conversation is
-// exactly that.
+// One Claude Code process kept for one session; it continues a request only if the request's
+// conversation is exactly `seen`, the conversation as voice records it.
 class SessionProcess {
   private readonly inbox = inbox();
   private readonly query: SessionQuery;
@@ -205,9 +192,7 @@ class SessionProcess {
   // The SDK reports usage summed over the process's life; each turn reports its own share.
   private totals: ModelUsage = {};
   spoke = false;
-  // Whether any words have been sent to the process.
   private sent = false;
-  // How the process died, if it crashed.
   crash?: Crash;
   private readonly exit = Promise.withResolvers<void>();
   private stopping = false;
@@ -419,12 +404,9 @@ function usageOf(byModel: ModelUsage, before: ModelUsage): { usage: Usage; model
   return { usage, model };
 }
 
-// What Claude Code needs from the service's environment, and nothing else: the service's own
-// secrets, such as the ticket key and the database's address, never reach it. PATH finds the
-// keychain tool that reads the login on macOS; HOME, USER and CLAUDE_CONFIG_DIR say where the
-// login is kept and under which name; CLAUDE_CODE_OAUTH_TOKEN is the login itself where there is no
-// keychain, as in a container; TMPDIR keeps its temporary files in the user's own folder. An API
-// key is left out on purpose: Claude Code would bill it instead of using the subscription.
+// What Claude Code needs of the service's environment and nothing else, so the service's secrets
+// never reach it: PATH finds the macOS keychain tool that reads the login. An API key is left out,
+// as Claude Code would bill it instead of using the subscription.
 const childEnvNames = [
   "PATH",
   "HOME",
@@ -435,12 +417,8 @@ const childEnvNames = [
 ];
 
 // Claude Code has no setting for thinking only between tools, and asked for "disabled" on a model
-// that refuses it, it thinks instead. So its own thinking is turned off, which also drops the
-// clearing of old thinking that the API refuses without thinking on, and the API's own field goes
-// into every request body. Claude Code's side requests on other models, such as a title, then fail
-// without touching the reply. Measured on Sonnet 5.5: no thinking before the first word this way,
-// where "disabled" and the least effort alone each still thought. An organization whose policy
-// turns Claude Code's experimental settings off has the body ignored, and Sonnet thinks again.
+// that refuses it, it thinks instead; so its own thinking is off and the API's field goes into
+// every request body. Its side requests on other models, such as a title, then fail harmlessly.
 const betweenTools = {
   CLAUDE_CODE_DISABLE_THINKING: "1",
   CLAUDE_CODE_EXTRA_BODY: JSON.stringify({ thinking: { type: "between_tools" } }),

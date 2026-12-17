@@ -63,9 +63,8 @@ const crashError = () =>
     exitCode: 1,
   });
 
-// The temporary folder the providers make their folders in, this file's own, so a service or test
-// running elsewhere changes no count. Every provider a test makes is closed once the tests are
-// done, and none may leave a folder behind, whichever way it was made.
+// This file's own temporary folder for the providers' folders, so a run elsewhere changes no count;
+// no provider a test makes may leave a folder behind.
 const temp = mkdtempSync(join(tmpdir(), "model-test-"));
 process.env.TMPDIR = temp;
 const folders = () => readdirSync(temp).filter((f) => f.startsWith("voice-guide-model-"));

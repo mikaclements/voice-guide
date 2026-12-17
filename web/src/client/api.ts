@@ -51,9 +51,8 @@ export async function problemFrom(res: Response): Promise<ProblemError> {
   );
 }
 
-// Sends a request with the session's ticket, the same one for every request in it. The body is the
-// same if the caller sends it again, request ID included; it goes as JSON unless another type is
-// named, when it is sent as it is.
+// Sends a request with the session's ticket. The body is the same if the caller sends it again,
+// request ID included; it goes as JSON unless another type is named.
 export async function authorized(
   ticket: string,
   fetcher: typeof fetch,
@@ -118,8 +117,7 @@ export type ConversationSession = {
 };
 
 // Reads the session's conversation so far: each session it continues, oldest first, then the
-// session itself, with every finished turn. Reading changes nothing, so a page reads it again on
-// every reload.
+// session itself, with every finished turn; reading changes nothing.
 export async function readConversation(
   ticket: string,
   sessionId: string,

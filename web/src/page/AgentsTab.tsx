@@ -46,10 +46,8 @@ function deletable(
     return { id: f.id, name: f.name || f.path, path: f.path };
 }
 
-// Delete's confirm, in the page rather than window.confirm, which holds the whole page until
-// answered. Keep it takes the focus as it opens, which also scrolls the confirm into view below a
-// long form, so Enter keeps the agent. held disables deleting while a press runs or the form holds
-// edits, which the delete's reload would drop.
+// Delete's confirm, in the page rather than window.confirm; Keep takes the focus, so Enter keeps the
+// agent. held disables deleting while a press runs or the form holds edits the reload would drop.
 function ConfirmDelete(props: {
   name: string;
   moves?: string;
@@ -80,10 +78,8 @@ function ConfirmDelete(props: {
 }
 
 // The Agents tab: a dropdown of every agent file, and a form of the picked agent's settings as voice
-// holds them, which Publish writes to the agent's file and publishes. A shipped agent shows
-// read-only, to clone into a test agent, so the page never edits a tracked file. onChanged is told
-// after each publish and delete, since a first publish adds an agent a session can start with and a
-// delete takes one away.
+// holds them, which Publish writes to the agent's file and publishes; a shipped agent is read-only,
+// so the page never edits a tracked file. onChanged is told after each publish and delete.
 export function AgentsTab({ onChanged }: { onChanged?: () => void }) {
   const [list, setList] = useState<AgentFiles>();
   const [voices, setVoices] = useState<string[]>([]);
@@ -94,7 +90,6 @@ export function AgentsTab({ onChanged }: { onChanged?: () => void }) {
   // Undefined until voice has said.
   const [published, setPublished] = useState<Published>();
   const [busy, setBusy] = useState(false);
-  // Whether Delete was pressed and waits for its confirm.
   const [confirming, setConfirming] = useState(false);
   // How the last press went: its result line, or what it failed with.
   const [result, setResult] = useState("");
@@ -240,7 +235,6 @@ export type AgentsViewProps = {
   // The picked file's name, newAgent, or empty before one is picked.
   picked: string;
   form?: AgentForm;
-  // Whether the form holds edits not yet published.
   dirty: boolean;
   // How many times the form was filled from outside its fields.
   fills?: number;
@@ -248,7 +242,6 @@ export type AgentsViewProps = {
   busy: boolean;
   result: string;
   error: string;
-  // Whether Delete waits for its confirm.
   confirming?: boolean;
   on: Record<
     "publish" | "revert" | "clone" | "publishFile" | "delete" | "confirmDelete" | "cancelDelete",
@@ -382,7 +375,6 @@ export function AgentsView(props: AgentsViewProps) {
   );
 }
 
-// One labelled row of the form.
 function Row({ id, label, children }: { id: string; label: string; children: ReactNode }) {
   return (
     <>

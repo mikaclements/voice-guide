@@ -48,8 +48,7 @@ interface ClaudeApiSettings {
 }
 
 // Claude through the Messages API, billed per token on an API key. Nothing is kept between
-// replies: every request carries the whole conversation, and the API's prompt cache makes the
-// earlier turns quick and cheap to read again, so any copy of the service answers any turn.
+// replies: every request carries the whole conversation, read again from the API's prompt cache.
 export function claudeApiProvider(settings: ClaudeApiSettings, stream?: StreamFn): Provider {
   const {
     maxTokens = DEFAULT_MAX_TOKENS,
@@ -107,10 +106,9 @@ export function claudeApiProvider(settings: ClaudeApiSettings, stream?: StreamFn
   };
 }
 
-// The SDK client, set here rather than by the environment: the API's own address, since a proxy
-// named there, for Claude Code say, would receive the key and every conversation; no retries, since
-// voice decides when to retry, as it does for every provider; giving up when the reply's deadline
-// would; and no logs or traces of its own, which could quote a response, and so the user.
+// The SDK client, set here rather than by the environment, where a proxy named would receive the
+// key: the API's own address, no retries (voice's), giving up at the reply's deadline, and no logs
+// or traces of its own, which could quote the user.
 export function sdkClient(apiKey: string, timeoutMs: number): Anthropic {
   return new Anthropic({
     apiKey,
@@ -127,14 +125,10 @@ function sdkStream(apiKey: string, timeoutMs: number): StreamFn {
   return (params, options) => client.messages.stream(params, options);
 }
 
-// The layers as system blocks, cached after the agent's, shared by every session of its version,
-// and after each of the last two, which close what the session keeps the same, so the earlier
-// conversation a session carries, its last layer, changing once leaves the layer before it cached;
-// then the conversation, cached after its last saved message, so the next turn reads it all from the
-// cache; then the new message, after the cache point, since the newest screen input in it changes
-// from turn to turn. At most four cache points, the most the API takes. An ask outside any session is asked once, so caching its
-// conversation would only pay to write it. An ask with a
-// schema answers in JSON the API holds to the schema (see heldTo).
+// The layers as system blocks, cached after the agent's and after each of the last two; then the
+// conversation, cached after its last saved message; then the new message, after the cache point,
+// since its screen input changes each turn. At most four cache points, the most the API takes. An
+// ask outside any session is asked once, so its conversation is not cached.
 function paramsFor(
   r: ReplyRequest,
   maxTokens: number,
@@ -227,11 +221,9 @@ function detailOf(err: unknown): ProviderError["detail"] {
   return detail;
 }
 
-// The API holds an answer only to the keywords its structured outputs take: the SDK's own transform
-// moves the rest, such as minimum, maximum or a pattern, into the description, where the model still
-// reads them and voice and the agent's author check the answer, instead of the API refusing every
-// request. Publishing refuses the one schema the transform can't take, a part with no type; one that
-// reaches it anyway is a bad request, which voice answers by asking for the summary without data.
+// The API holds an answer only to the keywords its structured outputs take: the SDK moves the rest,
+// such as minimum or a pattern, into the description, where the model still reads them. A part with
+// no type, which publishing refuses, is a bad request here.
 function heldTo(schema: Record<string, unknown>): Anthropic.OutputConfig {
   try {
     return { format: { type: "json_schema", schema: transformJSONSchema(schema) } };

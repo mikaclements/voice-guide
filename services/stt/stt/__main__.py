@@ -29,9 +29,8 @@ class Settings:
     models: Path
 
 
-# Small by default: by the published figures for a laptop's CPU (an M3), its text comes about
-# 150 ms after speech ends with 7.8% of words wrong, against tiny's 50 ms and 12% and medium's
-# 260 ms and 6.7%; .claude/skills/measure/check-stt.sh measures it here.
+# Small by default: by the published figures for an M3's CPU, text 150 ms after speech ends with
+# 7.8% of words wrong, against tiny's 50 ms and 12% and medium's 260 ms and 6.7%.
 DEFAULT_SIZE = "small"
 
 

@@ -59,9 +59,8 @@ export function createServer(provider: Provider, options: ServerOptions = {}) {
     }
     const request = parseRequest(body);
     if (typeof request === "string") return problem(res, 400, "Bad Request", request);
-    // Each running reply holds a provider process of its own, on top of those kept between turns;
-    // past the cap, the caller retries rather than piling up. An ask outside any session is
-    // background work, held to fewer places so live turns keep the rest.
+    // Each running reply holds a provider process of its own; past the cap, the caller retries
+    // rather than piling up. Asks outside any session get fewer places, so live turns keep some.
     const isBackground = request.sessionId === undefined;
     if (inFlight >= maxConcurrentReplies || (isBackground && background >= maxBackgroundReplies)) {
       log({
@@ -74,9 +73,8 @@ export function createServer(provider: Provider, options: ServerOptions = {}) {
       return problem(res, 503, "At capacity", undefined, AT_CAPACITY);
     }
 
-    // A caller that goes away stops the provider, so nothing is spent on an unheard answer;
-    // a reply past its deadline stops it too, and the caller hears why. An ask outside any session
-    // has a longer one: nobody waits for it, and it may run on a slower model.
+    // A caller that goes away, or the deadline, stops the provider, so nothing is spent on an
+    // unheard answer; an ask outside any session, which nobody waits for, has a longer deadline.
     const callerGone = new AbortController();
     const deadline = startDeadline(isBackground ? backgroundReplyTimeoutMs : replyTimeoutMs);
     const signal = AbortSignal.any([callerGone.signal, deadline]);
@@ -150,10 +148,8 @@ export function createServer(provider: Provider, options: ServerOptions = {}) {
   });
 }
 
-// Stops taking requests and closes every connection, so replies in flight see their caller go
-// and stop their providers instead of holding shutdown open. The provider, if given, is closed
-// first, so a reply cut short here starts nothing for an ask that won't come; it settles once the
-// provider has let go of everything.
+// Stops taking requests and closes every connection, so replies in flight stop their providers. The
+// provider, if given, is closed first; it settles once the provider has let go of everything.
 export async function shutdown(server: Server, provider?: Provider): Promise<void> {
   const closing = provider?.close?.();
   const closed = new Promise<void>((resolve) => server.close(() => resolve()));

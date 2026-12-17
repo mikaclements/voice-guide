@@ -30,7 +30,6 @@ export const voiceAddress = process.env.VOICE_ADDR ?? "127.0.0.1:8080";
 
 // The names an HTTPS proxy on this machine serves the page under, for the developer's other devices,
 // from WEB_ALLOWED_HOSTS; none unless set, so the page answers only to this machine's own names.
-// Frozen, since the routes check exactly this list.
 export const proxiedHosts: readonly string[] = Object.freeze(
   parseHosts(process.env.WEB_ALLOWED_HOSTS ?? ""),
 );
@@ -65,9 +64,7 @@ type Product = {
   timeoutMs?: number;
 };
 
-// A call to voice here is a read or a write of a few rows, which takes milliseconds when voice is
-// up; 10 s is a round guess, far past any healthy call, so a voice that is stuck ends in an error
-// on the page instead of leaving it waiting.
+// A round guess, far past any healthy call, so a voice that is stuck ends in an error on the page.
 export const defaultTimeoutMs = 10_000;
 
 export type Reply = {
@@ -85,11 +82,9 @@ export type Incoming = {
   on(event: string, cb: (chunk: Buffer | string) => void): unknown;
 };
 
-// The dev server plays the product's server, which a product embedding voice-guide runs itself: it
-// lists agents and starts each session with the product key, naming the user by the reference the
-// product keeps for them and sending the session context the agent asks for, here the invented
-// placeholder user's files in seed/. It hands the page the session and the ticket for it, which the
-// page talks to voice with; the key never leaves this server. Only the dev server has these routes.
+// The dev server plays the product's server: it lists agents and starts each session with the
+// product key for the invented placeholder user in seed/, then hands the page the session and its
+// ticket; the key never leaves this server.
 export function devProduct(): Plugin {
   return {
     name: "dev-product",
@@ -114,9 +109,8 @@ export function devProduct(): Plugin {
   };
 }
 
-// The product's routes, mounted at /product: GET /agents, POST /preview, POST /delete-conversation, and POST /start with the agent and the
-// request ID, which voice repeats as the same session. Voice's answers pass through as they are, so
-// the page reads its problems as it reads voice's own.
+// The product's routes, mounted at /product. Voice's answers pass through as they are, so the page
+// reads its problems as it reads voice's own.
 export function productRoutes(product: Product) {
   const fetcher = product.fetcher ?? fetch;
   const call = (path: string, init?: RequestInit) =>

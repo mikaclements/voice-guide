@@ -27,9 +27,7 @@ type Reply = {
 
 type Document = { name: string; content: string };
 
-// A start's body holds documents, which voice allows 280,000 characters of by default: 840,000
-// bytes at the most UTF-8 takes for a character in the languages voice speaks, and the rest of the
-// body is small, so 1 MiB leaves room. Voice's own limit still decides what it takes.
+// Derived from voice's default 280,000 characters of documents at up to 3 bytes each, with room.
 export const startWithDocumentsLimit = 1_048_576;
 
 type Overrides = {
@@ -115,8 +113,7 @@ export async function userReference(s: Sessions): Promise<string> {
 }
 
 // POST /delete-conversation with the conversation's ID: voice deletes it for the placeholder user,
-// named as the list names them, and its answer passes through. A write, so the other-site check
-// applies, as on the start.
+// named as the list names them, and its answer passes through.
 export async function deleteRoute(s: Sessions, req: Incoming, to: Reply): Promise<boolean> {
   if (req.url !== "/delete-conversation" || req.method !== "POST") return false;
   const refusal = fromElsewhere(req, s.hosts);
@@ -170,9 +167,8 @@ export async function sessionRoutes(s: Sessions, req: Incoming, to: Reply): Prom
 
 // Voice's largest page of a user's sessions.
 const pageSize = 100;
-// At most this many of the user's sessions are read for the page, the newest. Each test start is a
-// session, so the developer's own run into the hundreds; 2,000 is a round guess well past that which
-// still bounds a list at 20 calls to voice and a few megabytes of summaries.
+// At most this many of the user's sessions are read for the page, the newest: a round guess that
+// still bounds a list at 20 calls to voice.
 export const listedMax = 2_000;
 
 // The user's sessions, newest first, page by page up to listedMax, so the page groups each

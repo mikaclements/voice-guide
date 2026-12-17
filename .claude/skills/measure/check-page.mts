@@ -17,14 +17,11 @@ const said = [
   "Support tickets about wrong statuses fell by about two thirds in the first quarter.",
   "I'd measure it again before changing anything else.",
 ];
-// A reply has finished sounding after this much quiet: longer than any pause inside one, which the
-// page run measured at under a second.
+// A reply has finished sounding after this much quiet: longer than any pause inside one, measured.
 const doneQuietMs = 1500;
-// A quiet stretch inside a reply at least this long is a pause between phrases: a round guess
-// between the gaps between words, shorter, and the pauses at commas, 0.25 s and longer.
+// A quiet stretch inside a reply at least this long is a pause between phrases: a round guess.
 const pauseMs = 150;
-// The longest wait for one reply to finish sounding before the run fails: a round guess, several
-// times the longest reply seen (about 15 s), so a greeting that never sounds ends the run.
+// The longest wait for one reply to finish sounding before the run fails: a round guess.
 const replyDeadlineMs = 60_000;
 
 type Probe = {
@@ -166,8 +163,7 @@ try {
     const changes = p.loud.filter(([t]) => t > press && t < next);
     const firstSound = changes.find(([, loud]) => loud)?.[0];
     const firstPacket = p.packets.find((t) => t > press && t < next);
-    // The reply's text as it arrived over its first 5 s, longer than any greeting's first text took
-    // (1.8 s): ms from the press, and the first 40 characters, enough for its first phrase.
+    // The reply's text over its first 5 s: ms from the press, and the first 40 characters.
     const streamed = p.text
       .filter(([t]) => t > press && t < Math.min(next, press + 5000))
       .map(([t, text]) => `${t - press} ms "${text.slice(0, 40)}"`);

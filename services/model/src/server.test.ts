@@ -185,8 +185,7 @@ function waiting() {
 // A deadline that never passes, so only the caller going away can end a reply.
 const noDeadline = { deadline: () => new AbortController().signal };
 
-// Bounds a failure only: a cancel arrives within milliseconds, so a missing one fails the test
-// instead of hanging the run. A round guess, far above the few milliseconds a passing run takes.
+// Bounds a failure only, so a missing cancel fails the test instead of hanging; a round guess.
 const cancelWithin = { timeout: 5_000 };
 
 // Starts a reply, reads its first word and hangs up; returns once the provider is cancelled. A test
