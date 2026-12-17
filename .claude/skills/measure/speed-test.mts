@@ -1,8 +1,10 @@
 // The speed test: for each effort, model and prompt size (a setup), conversations through voice's
 // own API, the setups taking turns, each an opening then the typed turns in speed-test.json; waits
-// and cache shares come from the turns' stages. The results file is rewritten after every
-// conversation, so a stopped run keeps what finished. speed-test.sh writes the agents first.
+// and cache shares come from the turns' stages. Then the memory test (memory-test.mts). The results
+// file is rewritten after every conversation, so a stopped run keeps what finished. speed-test.sh
+// writes the agents first.
 //   node speed-test.mts [--count N] [--effort default|low] [--quick] [--sizes small,...] [--turns N] [--budget DOLLARS]
+//     [--speed-only | --memory-only] [--memory-count N] [--questions N] [--check-marker FILE]
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { closeSync, mkdirSync, openSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -10,13 +12,20 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import {
   checkCarry,
+  checkMarker,
+  conversationChars,
+  type Known,
+  liveMemory,
   loadMemoryFiles,
+  type MemoryConversation,
+  markerAsk,
   memoryAgentFor,
   memoryDir,
-  memoryName,
   Refused,
-  recordConversation,
+  renderMemory,
+  runMemoryTest,
   scriptedReplies,
+  WITHOUT_PERSONA,
 } from "./memory-test.mts";
 
 export const MODELS = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"];
@@ -38,6 +47,8 @@ const PRICES: Record<string, Price & { long?: Price }> = {
 const CACHE_WRITE = 1.25;
 // The cap on a reply speed-test.sh gives the model services, which bounds what one call can cost.
 const MAX_OUTPUT_TOKENS = 1024;
+// The API route adds this room for thinking to the cap of a model whose thinking stays on.
+const THINKING_ROOM: Record<string, number> = { "claude-opus-5-5": 4_000 };
 // voice's publish route takes an agent file of at most 256 KiB, so a test agent stays within it.
 const MAX_AGENT_BYTES = 256 << 10;
 
@@ -75,9 +86,13 @@ export function callCost(model: string, u: Usage): number {
 }
 
 // The most a call can cost: nothing from cache, the whole prompt written to it, the longest reply.
-export function worstCost(model: string, promptTokens: number): number {
+export function worstCost(
+  model: string,
+  promptTokens: number,
+  outputTokens = MAX_OUTPUT_TOKENS + (THINKING_ROOM[model] ?? 0),
+) {
   const p = priceOf(model, promptTokens);
-  return (promptTokens * p.input * CACHE_WRITE + MAX_OUTPUT_TOKENS * p.output) / 1e6;
+  return (promptTokens * p.input * CACHE_WRITE + outputTokens * p.output) / 1e6;
 }
 
 // Why a conversation failed: the model service's kind where voice logged one.
@@ -90,7 +105,7 @@ export class Failure extends Error {
 }
 // A usage limit or a failed login clears only with a reset or a new login, and a spent budget not
 // at all, so each ends the run rather than failing every conversation after it.
-const STOPS = new Set(["quota", "auth", "budget"]);
+export const STOPS = new Set(["quota", "auth", "budget"]);
 
 export class Budget {
   spent = 0;
@@ -98,12 +113,13 @@ export class Budget {
   constructor(dollars: number) {
     this.dollars = dollars;
   }
-  before(model: string, promptTokens: number) {
-    if (this.spent + worstCost(model, promptTokens) > this.dollars) throw new Failure("budget");
+  before(model: string, promptTokens: number, outputTokens?: number) {
+    if (this.spent + worstCost(model, promptTokens, outputTokens) > this.dollars)
+      throw new Failure("budget");
   }
   // A call with no usage reported, a failed one say, may still be billed: counted at its worst.
-  after(model: string, usage: Usage | null, promptTokens: number) {
-    this.spent += usage ? callCost(model, usage) : worstCost(model, promptTokens);
+  after(model: string, usage: Usage | null, promptTokens: number, outputTokens?: number) {
+    this.spent += usage ? callCost(model, usage) : worstCost(model, promptTokens, outputTokens);
   }
 }
 
@@ -116,18 +132,19 @@ export function skipped(provider: string, budget?: Budget): string | undefined {
 
 // One call within a budget: refused when its largest possible cost would pass what is left, and
 // counted from its usage once made, or at its worst when it failed or reported none.
-export async function budgeted(
+export async function budgeted<T extends { usage: Usage | null }>(
   budget: Budget | undefined,
   model: string,
   promptTokens: number,
-  call: () => Promise<Call>,
-): Promise<Call> {
-  budget?.before(model, promptTokens);
+  call: () => Promise<T>,
+  outputTokens?: number,
+): Promise<T> {
+  budget?.before(model, promptTokens, outputTokens);
   const made = await call().catch((e) => {
-    budget?.after(model, null, promptTokens);
+    budget?.after(model, null, promptTokens, outputTokens);
     throw e;
   });
-  budget?.after(model, made.usage, promptTokens);
+  budget?.after(model, made.usage, promptTokens, outputTokens);
   return made;
 }
 
@@ -213,17 +230,25 @@ export function renderResults(
   done: Conversation[],
   stopped?: string,
   budget?: Budget,
+  memory: string[] = [],
 ): string {
-  const lines = [
-    "# Speed test",
+  const head = [
+    "# Model tests",
     "",
     `- Started: ${meta.started}`,
     `- Hardware: ${meta.hardware}`,
     `- Commit: ${meta.commit}`,
     `- Provider: ${meta.provider}`,
-    `- Conversations per setup: ${meta.count}, each an opening and ${meta.turns} typed turns`,
     ...(stopped ? [`- Stopped early: ${stopped}`] : []),
     ...(budget ? [`- Cost counted: $${budget.spent.toFixed(4)} of $${budget.dollars}`] : []),
+  ];
+  if (!setups.length) return `${[...head, ...memory].join("\n")}\n`;
+  const lines = [
+    ...head,
+    "",
+    "## Speed test",
+    "",
+    `- Conversations per setup: ${meta.count}, each an opening and ${meta.turns} typed turns`,
     `- Sizes, by their openings' median prompt tokens: ${[...new Set(setups.map((c) => c.size))].map((size) => `${size} ${percentile(openingTokens(done.filter((c) => c.setup.size === size && !c.failed).flatMap((c) => c.calls)), 0.5)}`).join(", ")}`,
     "",
     "Wait: ms from the words reaching voice to the model's first text (voice's prompt stage and the model's first text), median / 90th percentile; the prompt stage alone in its own column. An opening is warm when it read part of its prompt from cache, cold otherwise. Count: the conversations a comparison needs to show a 0.3 s change, 16 x (sd / 300 ms)^2, from one value per conversation (its opening, its later turns' median), the larger, at least 2.",
@@ -253,7 +278,7 @@ export function renderResults(
   if (failed.length) lines.push("", "Failed conversations:", "");
   for (const c of failed)
     lines.push(`- ${setupName(c.setup)}, conversation ${c.index + 1}: ${c.failed}`);
-  return `${lines.join("\n")}\n`;
+  return `${[...lines, ...memory].join("\n")}\n`;
 }
 
 // A new file for each run, never one written before: the name holds the start's date and time,
@@ -452,6 +477,7 @@ function liveConverse(o: {
 
 // The memory test's setups are each effort and model; their agent answers about the conversation.
 const MEMORY: Size = { name: "memory", agent_chars: 0, continues: true };
+const WITHOUT: Size = { name: "without", agent_chars: 0, continues: false };
 
 const allSetups = (efforts: string[], models: string[], sizes: Size[]): Setup[] =>
   efforts.flatMap((effort) =>
@@ -478,6 +504,8 @@ async function main() {
       "memory-count": { type: "string", default: "1" },
       conversation: { type: "string" },
       "questions-file": { type: "string" },
+      questions: { type: "string" },
+      "check-marker": { type: "string" },
     },
   });
   const data = JSON.parse(readFileSync(".claude/skills/measure/speed-test.json", "utf8"));
@@ -491,6 +519,12 @@ async function main() {
     }
     for (const setup of allSetups(EFFORTS, MODELS, [MEMORY])) {
       writeFileSync(`${f.agents}/${agentId(setup)}.md`, memoryAgentFor(mock, setup));
+    }
+    for (const setup of allSetups(EFFORTS, MODELS, [WITHOUT])) {
+      writeFileSync(
+        `${f.agents}/${agentId(setup)}.md`,
+        memoryAgentFor(mock, setup, WITHOUT_PERSONA),
+      );
     }
     return;
   }
@@ -534,6 +568,14 @@ async function main() {
     ? []
     : allSetups(f.effort ? [f.effort] : EFFORTS, models, [MEMORY]);
   const files = memorySetups.length ? memoryFiles() : undefined;
+  const questions = (files?.questions ?? []).slice(
+    0,
+    f.questions === undefined ? undefined : Number(f.questions),
+  );
+  if (f["check-marker"]) {
+    const marks = JSON.parse(readFileSync(f["check-marker"], "utf8"));
+    return console.log((await checkMarker(questions, marks, markerAsk(budget))).join("\n"));
+  }
 
   const now = new Date();
   const meta: Meta = {
@@ -551,33 +593,48 @@ async function main() {
     count,
     turns: turns.length,
   };
-  if (!f["memory-only"]) {
-    const path = createResultsFile(
-      "docs/measurements",
-      now.toISOString().replace(/[-:]/g, "").slice(0, 15),
-    );
-    const write = (done: Conversation[], stopped?: string) =>
-      writeFileSync(path, renderResults(meta, setups, done, stopped, budget));
-    write([]);
-    await runSpeedTest(
-      setups,
-      count,
-      liveConverse({ sizes, turns, carried: data.carried_chars, mock, filler, budget }),
-      write,
-    );
-    console.log(`${readFileSync(path, "utf8")}\nwritten to ${path}`);
+  const path = createResultsFile(
+    "docs/measurements",
+    now.toISOString().replace(/[-:]/g, "").slice(0, 15),
+  );
+  const speedSetups = f["memory-only"] ? [] : setups;
+  let speedDone: Conversation[] = [];
+  let memoryDone: MemoryConversation[] = [];
+  let known: Known = new Map();
+  let stopped: string | undefined;
+  const about = files && {
+    source: files.conversation.source.name,
+    conversationSha: files.conversationSha,
+    questionsSha: files.questionsSha,
+    sessions: files.conversation.sessions.length,
+    chars: conversationChars(files.conversation),
+    count: memoryCount,
+  };
+  const write = () => {
+    const memory = about ? renderMemory(memorySetups, questions, memoryDone, known, about) : [];
+    writeFileSync(path, renderResults(meta, speedSetups, speedDone, stopped, budget, memory));
+  };
+  write();
+  const conversations = { sizes, turns, carried: data.carried_chars, mock, filler, budget };
+  await runSpeedTest(speedSetups, count, liveConverse(conversations), (done, stop) => {
+    speedDone = done;
+    stopped = stop;
+    write();
+  });
+  if (files && !stopped) {
+    // The recording's voice listens on the port after the last setup's.
+    const recordPort = voicePort({ model: MODELS[2], effort: EFFORTS[1], size: "" }) + 1;
+    const effort = memorySetups[0]?.effort ?? EFFORTS[0];
+    const { conversation } = files;
+    const calls = liveMemory({ conversation, mock, effort, recordPort, budget });
+    await runMemoryTest(memorySetups, memoryCount, questions, calls, (done, k, stop) => {
+      memoryDone = done;
+      known = k;
+      stopped = stop;
+      write();
+    });
   }
-  // The recording's voice listens on the port after the last setup's.
-  const recordPort = voicePort({ model: MODELS[2], effort: EFFORTS[1], size: "" }) + 1;
-  const run = randomUUID().slice(0, 8);
-  for (let index = 0; index < memoryCount; index++) {
-    for (const setup of memorySetups) {
-      const user = `memory-test-${run}-${memoryName(setup).replaceAll(" ", "-")}-${index}`;
-      const { conversation } = files as NonNullable<typeof files>;
-      await recordConversation(recordPort, setup, user, conversation);
-      console.log(`${memoryName(setup)} #${index + 1}: conversation recorded`);
-    }
-  }
+  console.log(`${readFileSync(path, "utf8")}\nwritten to ${path}`);
 }
 
 if (import.meta.main) {
