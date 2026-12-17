@@ -13,7 +13,7 @@
 # setup gets its own copy of the mock interviewer, without its summary instruction. Calls the real
 # model on your Claude login, drawing from its usage limits for an hour or more, unless
 # MODEL_PROVIDER=fake; MODEL_PROVIDER=claude-api runs only with --budget. Run `npm ci` once first.
-#   .claude/skills/measure/speed-test.sh [--count N] [--effort default|low] [--quick] [--sizes small,large,carried] [--turns N] [--budget DOLLARS] [--speed-only | --memory-only] [--memory-count N] [--conversation FILE] [--questions-file FILE] [--questions N] [--check-marker FILE]
+#   .claude/skills/measure/performance-test.sh [--count N] [--effort default|low] [--quick] [--sizes small,large,carried] [--turns N] [--budget DOLLARS] [--speed-only | --memory-only] [--memory-count N] [--conversation FILE] [--questions-file FILE] [--questions N] [--check-marker FILE]
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 . .claude/skills/measure/own-voice.sh speed_test 127.0.0.1:18180 18190
@@ -25,7 +25,7 @@ fi
 voice_port="${VOICE_ADDR##*:}"
 voice_ports=$(seq $((voice_port + 1)) $((voice_port + 7)))
 for port in $voice_ports $((MODEL_PORT + 1)) $((MODEL_PORT + 2)) $((MODEL_PORT + 3)); do
-  require_free_port "$port" "move the run: VOICE_ADDR=127.0.0.1:$((voice_port + 10000)) MODEL_PORT=$((MODEL_PORT + 10000)) .claude/skills/measure/speed-test.sh ..."
+  require_free_port "$port" "move the run: VOICE_ADDR=127.0.0.1:$((voice_port + 10000)) MODEL_PORT=$((MODEL_PORT + 10000)) .claude/skills/measure/performance-test.sh ..."
 done
 MODEL_PROVIDER=fake MODEL_FAKE_FIRST_TEXT_MS=0 MODEL_FAKE_CHARS_PER_SECOND=100000 own_voice_setup
 # Inside $work, which the cleanup removes on every exit.
