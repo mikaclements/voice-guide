@@ -4,14 +4,16 @@
 # Then the memory test (memory-test.mts), unless --speed-only: the conversation file and its
 # questions file in VOICE_GUIDE_MEMORY_DIR (~/Library/Application Support/voice-guide/memory-test
 # unless set), the conversation recorded through a fake model service on the next port (18193) and
-# a voice taking long turns (18187), then continued on each effort and model.
+# a voice taking long turns (18187), then continued on each effort and model and asked every
+# question, which Opus marks.
+# --check-marker FILE only compares the marker's grades with the hand-marked answers in FILE.
 # Starts its own database, a free fake model service (MODEL_PORT, 18190) and voice (VOICE_ADDR,
 # 127.0.0.1:18180) that record the earlier sessions a continued conversation carries, a model service
 # per effort (18191 default, 18192 low) and a voice per effort and model on the next six ports. Each
 # setup gets its own copy of the mock interviewer, without its summary instruction. Calls the real
 # model on your Claude login, drawing from its usage limits for an hour or more, unless
 # MODEL_PROVIDER=fake; MODEL_PROVIDER=claude-api runs only with --budget. Run `npm ci` once first.
-#   .claude/skills/measure/speed-test.sh [--count N] [--effort default|low] [--quick] [--sizes small,large,carried] [--turns N] [--budget DOLLARS] [--speed-only | --memory-only] [--memory-count N] [--conversation FILE] [--questions-file FILE]
+#   .claude/skills/measure/speed-test.sh [--count N] [--effort default|low] [--quick] [--sizes small,large,carried] [--turns N] [--budget DOLLARS] [--speed-only | --memory-only] [--memory-count N] [--conversation FILE] [--questions-file FILE] [--questions N] [--check-marker FILE]
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 . .claude/skills/measure/own-voice.sh speed_test 127.0.0.1:18180 18190
