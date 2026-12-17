@@ -62,11 +62,12 @@ const defaultContextLimit = 20_000
 // its some 141,000 tokens leave too little of a 200,000-token context for a long conversation.
 const defaultSessionContextLimit = 280_000
 
-// defaultCarriedLimit is about half an hour of the sessions a new one carries: a spoken session
-// measured at 11 minutes held about 6,600 characters of words and replies. Far inside what an
-// opening reads quickly: 120,000 characters of session context reached the first text in 1.4 to
-// 3.9 s cold. A round guess, measured once users start again mid-conversation.
-const defaultCarriedLimit = 20_000
+// defaultCarriedLimit carries a long conversation whole, about 90,000 tokens: a continued
+// conversation of 36,656 characters was recalled 9 to 10 times in 10 when carried whole and 1 to 2
+// times when cut to its newest 20,000 characters, the models answering wrongly rather than saying
+// they didn't know. Replies after the first kept their speed with prompts up to about 500,000
+// tokens; the first reply of a session grows with what it carries.
+const defaultCarriedLimit = 250_000
 
 // defaultScreenInputLimit is about 10,000 tokens of English with a turn: room for a whiteboard of
 // boxes and arrows, or a document the user is reading, turned into text. Only the newest block of
