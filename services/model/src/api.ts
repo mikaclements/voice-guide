@@ -43,8 +43,7 @@ export interface Usage {
 // What a provider yields: text as it arrives, then its usage once, with the model that answered
 // when the provider knows it.
 export type ProviderEvent =
-  | { type: "text"; text: string }
-  | { type: "usage"; usage: Usage; model?: string };
+  { type: "text"; text: string } | { type: "usage"; usage: Usage; model?: string };
 
 // Why a reply failed, from a closed set, so voice can tell an error worth a brief retry from one no
 // retry fixes. The provider's own message is never passed on: it may echo what the user said.
