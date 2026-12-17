@@ -4,7 +4,7 @@
 
 # The JavaScript packages from the lockfile, every workspace's: the drop-in client's build and the
 # page take them all.
-FROM node:26-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc AS packages
+FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS packages
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY services/model/package.json services/model/
@@ -40,7 +40,7 @@ CMD ["voice"]
 
 # The model service. Claude Code's login lives in the Mac's keychain, which no container reaches, so
 # it answers with the API or the stand-in replies only.
-FROM node:26-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc AS model
+FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS model
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY services/model/package.json services/model/
