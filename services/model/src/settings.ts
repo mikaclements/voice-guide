@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { EFFORT_OVERRIDES, type EffortOverride, isEffortOverride } from "./models.ts";
 
@@ -73,6 +74,8 @@ export interface Settings {
   sessionProcessIdleMs: number;
   fakeFirstTextMs: number;
   fakeCharsPerSecond: number;
+  // The fake's scripted replies, in order, read from the JSON file MODEL_FAKE_REPLIES names.
+  fakeReplies?: string[];
 }
 
 export function settingsFromEnv(env: Record<string, string | undefined>): Settings {
@@ -110,6 +113,7 @@ export function settingsFromEnv(env: Record<string, string | undefined>): Settin
   return {
     provider,
     apiKey,
+    fakeReplies: env.MODEL_FAKE_REPLIES ? fakeReplies(env.MODEL_FAKE_REPLIES) : undefined,
     effort,
     host,
     port: whole("MODEL_PORT", DEFAULT_PORT, 1, 65_535),
@@ -146,4 +150,22 @@ export function settingsFromEnv(env: Record<string, string | undefined>): Settin
       100_000,
     ),
   };
+}
+
+// A list of at least one reply, each some text, so a bad file stops startup rather than a turn.
+function fakeReplies(path: string): string[] {
+  let replies: unknown;
+  try {
+    replies = JSON.parse(readFileSync(path, "utf8"));
+  } catch (err) {
+    throw new Error(`MODEL_FAKE_REPLIES must name a readable JSON file: ${(err as Error).message}`);
+  }
+  if (
+    !Array.isArray(replies) ||
+    replies.length === 0 ||
+    !replies.every((r) => typeof r === "string" && r.trim() !== "")
+  ) {
+    throw new Error(`MODEL_FAKE_REPLIES must hold a list of replies, each some text: ${path}`);
+  }
+  return replies;
 }

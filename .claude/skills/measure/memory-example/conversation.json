@@ -1,0 +1,17 @@
+{
+  "source": { "name": "A made-up example", "url": "https://example.org/made-up" },
+  "narrator": "ROWE",
+  "sessions": [
+    [
+      { "role": "agent", "content": "Tell me how you started at the canal." },
+      { "role": "user", "content": "I started as a lock keeper at Bramley in 1971." },
+      { "role": "agent", "content": "What did a day look like?" },
+      { "role": "user", "content": "Twelve boats on a quiet day, forty in August." }
+    ],
+    [
+      { "role": "user", "content": "The gates were oak, replaced every twenty years." },
+      { "role": "agent", "content": "Who made them?" },
+      { "role": "user", "content": "A yard in Stoke, by hand." }
+    ]
+  ]
+}

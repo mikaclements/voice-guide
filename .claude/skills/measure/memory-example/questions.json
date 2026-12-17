@@ -1,0 +1,31 @@
+{
+  "conversation": "d80ec08582e28d698716c27b53f2275b3856895f7072fe6357ed7a6bab731810",
+  "questions": [
+    {
+      "id": "q1",
+      "question": "Where did Rowe start as a lock keeper, and when?",
+      "answer": "At Bramley, in 1971.",
+      "session": 1,
+      "passage": "I started as a lock keeper at Bramley in 1971.",
+      "labels": [
+        "early",
+        "once",
+        "detail",
+        "one fact"
+      ]
+    },
+    {
+      "id": "q2",
+      "question": "What were the gates made of, and who made them?",
+      "answer": "Oak, made by hand at a yard in Stoke.",
+      "session": 2,
+      "passage": "The gates were oak ... A yard in Stoke, by hand.",
+      "labels": [
+        "late",
+        "once",
+        "detail",
+        "two facts"
+      ]
+    }
+  ]
+}
