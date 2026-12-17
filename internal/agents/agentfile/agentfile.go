@@ -39,10 +39,9 @@ type settings struct {
 	Speed *float64 `yaml:"speed"`
 }
 
-// summarySettings is the summary section: a plain string is the instruction
-// alone, as agent files written before the mapping say it; a mapping adds the
-// model that writes the summary, a JSON Schema, written as YAML, for a
-// structured part of it, and the documents the summary reads.
+// summarySettings is the summary section: a plain string is the instruction alone; a mapping adds
+// the model that writes the summary, a JSON Schema, written as YAML, for a structured part of it,
+// and the documents the summary reads.
 type summarySettings struct {
 	Instruction string
 	Model       string

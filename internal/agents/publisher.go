@@ -17,11 +17,8 @@ type VoiceList interface {
 	Voices(ctx context.Context) ([]string, error)
 }
 
-// VoicesTimeout bounds asking the text-to-speech service for its voices, which
-// is a few hundred bytes from a service on this network, so 2s is a wide margin
-// without holding up a publish when it isn't running. A round guess, to be
-// measured the first time a publish reports that Kokoro was slow rather than
-// down.
+// VoicesTimeout bounds asking the text-to-speech service for its voices, so a publish isn't held
+// up when it isn't running. A round guess.
 const VoicesTimeout = 2 * time.Second
 
 var (
@@ -33,8 +30,7 @@ var (
 	ErrVoicesNotChecked = errors.New("the text-to-speech service couldn't be asked for its voices")
 )
 
-// unknownVoice is the error CheckVoices returns: its message is the one the script has always
-// shown, and errors.Is finds ErrUnknownVoice in it.
+// unknownVoice is the error CheckVoices returns; errors.Is finds ErrUnknownVoice in it.
 type unknownVoice struct{ msg string }
 
 func (e unknownVoice) Error() string        { return e.msg }

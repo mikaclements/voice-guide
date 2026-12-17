@@ -19,9 +19,8 @@ type Agent struct {
 	Description string
 	// Reads lists the context kinds the agent may be given about a user.
 	Reads []string
-	// SessionContext names what the product must send when a session starts,
-	// such as the user's resume: the product already holds it, so voice-guide
-	// doesn't keep a copy of its own.
+	// SessionContext names what the product must send when a session starts, such as a document:
+	// the product already holds it, so voice-guide keeps no copy.
 	SessionContext []string
 	Persona        string
 	// Summary is what to note about a session once it ends, for the
@@ -33,24 +32,20 @@ type Agent struct {
 	// SummarySchema is a JSON Schema of the agent author's own, an object,
 	// for a structured part of the summary; nil, the summary is text alone.
 	SummarySchema json.RawMessage
-	// SummaryDocuments names the documents the summary's call reads. One
-	// also under SessionContext reaches the agent too; one only here is a
-	// document a start may send that the conversation's prompt never holds:
-	// what the agent must not see while it talks, but the summary draws on.
+	// SummaryDocuments names the documents the summary's call reads. One also under SessionContext
+	// reaches the agent too; one only here is a document the agent must not see while it talks,
+	// but the summary draws on.
 	SummaryDocuments []string
-	// Opens says the agent speaks first in its sessions, rather than waiting
-	// for the user.
+	// Opens says the agent speaks first in its sessions.
 	Opens bool
 	// Model names the model that answers this agent's turns and writes its
 	// summaries; empty, the server's own model answers.
 	Model string
-	// Voice names the voice that speaks this agent's replies, as the
-	// text-to-speech service names its voices; empty, the server's voice
-	// speaks. A session's start may name another, which then wins.
+	// Voice names the voice that speaks this agent's replies; empty, the server's voice speaks. A
+	// session's start may name another, which then wins.
 	Voice string
-	// Speed is how fast the voice speaks, 1 the voice's own pace; 0 is not
-	// set, and the server's speed applies. A session's start may name
-	// another, which then wins.
+	// Speed is how fast the voice speaks, 1 the voice's own pace; 0 means the server's speed
+	// applies. A session's start may name another, which then wins.
 	Speed float64
 }
 
@@ -73,9 +68,8 @@ func NewCatalog(store Versions) *Catalog {
 	return &Catalog{store: store, exact: make(map[versionKey]Version)}
 }
 
-// Available returns the newest version of each of the workspace's active
-// agents, by name. It is read from the store on each call, so a publish or a
-// delete shows without a restart and every instance offers the same versions.
+// Available returns the newest version of each of the workspace's active agents, by name. It is
+// read from the store on each call, so every instance offers the same versions.
 func (c *Catalog) Available(ctx context.Context, workspace uuid.UUID) ([]Version, error) {
 	list, err := c.store.Newest(ctx, workspace)
 	if err != nil {
@@ -87,10 +81,9 @@ func (c *Catalog) Available(ctx context.Context, workspace uuid.UUID) ([]Version
 	return list, nil
 }
 
-// Newest returns the newest version of one of the workspace's agents, or
-// ErrNotFound when the workspace has no such agent or deleted it. It reads the
-// workspace's newest versions and picks the one: a workspace holds a few
-// agents, and this is read only by whoever publishes them.
+// Newest returns the newest version of one of the workspace's agents, or ErrNotFound when the
+// workspace has no such agent or deleted it. It picks from all the newest versions: a workspace
+// holds a few agents.
 func (c *Catalog) Newest(ctx context.Context, workspace, agent uuid.UUID) (Version, error) {
 	list, err := c.Available(ctx, workspace)
 	if err != nil {
@@ -104,11 +97,9 @@ func (c *Catalog) Newest(ctx context.Context, workspace, agent uuid.UUID) (Versi
 	return Version{}, ErrNotFound
 }
 
-// Delete marks one of the workspace's agents deleted, or returns ErrNotFound
-// when the workspace has no such agent; one deleted already stays deleted.
-// Available and Newest leave it out from then until its file is published
-// again, and Version still reads its versions, so a session that started on
-// one runs to its end.
+// Delete marks one of the workspace's agents deleted, or returns ErrNotFound when the workspace
+// has no such agent; one deleted already stays deleted. Available and Newest leave it out until
+// its file is published again; Version still reads its versions, so a running session finishes.
 func (c *Catalog) Delete(ctx context.Context, workspace, agent uuid.UUID) error {
 	if err := c.store.Delete(ctx, workspace, agent); err != nil {
 		return fmt.Errorf("delete agent %s: %w", agent, err)
@@ -116,9 +107,8 @@ func (c *Catalog) Delete(ctx context.Context, workspace, agent uuid.UUID) error 
 	return nil
 }
 
-// Version returns one exact version, or ErrNotFound, whether its agent is
-// active or deleted. A saved version never changes, so it is read from the
-// store once and then served from memory.
+// Version returns one exact version, or ErrNotFound, whether its agent is active or deleted. A
+// saved version never changes, so it is cached after the first read.
 func (c *Catalog) Version(ctx context.Context, workspace, agent uuid.UUID, number int) (Version, error) {
 	key := versionKey{workspace, agent, number}
 	c.mu.Lock()
@@ -137,8 +127,7 @@ func (c *Catalog) Version(ctx context.Context, workspace, agent uuid.UUID, numbe
 	return v, nil
 }
 
-// Check refuses an invalid agent, or one ID used by two agents: what
-// publishing checks before saving anything.
+// Check refuses an invalid agent, or one ID used by two agents.
 func Check(defs []Agent) error {
 	seen := make(map[uuid.UUID]bool, len(defs))
 	for _, a := range defs {
@@ -153,9 +142,8 @@ func Check(defs []Agent) error {
 	return nil
 }
 
-// CheckReads refuses an agent that reads a kind of context outside known, the
-// kinds user context holds, so a typo in an agent file fails when it is
-// published instead of failing every session start with that agent.
+// CheckReads refuses an agent that reads a kind of context outside known, so a typo fails at
+// publish instead of at every session start.
 func CheckReads(defs []Agent, known []string) error {
 	for _, a := range defs {
 		for _, kind := range a.Reads {
@@ -167,9 +155,8 @@ func CheckReads(defs []Agent, known []string) error {
 	return nil
 }
 
-// CheckVoices refuses an agent that names a voice outside offered, the voices the text-to-speech
-// service has, so a voice it lacks fails when the agent is published instead of failing every
-// phrase its sessions speak.
+// CheckVoices refuses an agent that names a voice outside offered, so a missing voice fails at
+// publish instead of at every phrase.
 func CheckVoices(defs []Agent, offered []string) error {
 	for _, a := range defs {
 		if a.Voice != "" && !slices.Contains(offered, a.Voice) {
@@ -179,15 +166,12 @@ func CheckVoices(defs []Agent, offered []string) error {
 	return nil
 }
 
-// MaxSummarySchemaChars bounds a summary's schema, encoded as JSON: a round
-// guess, room for a few dozen fields each with a description, while a schema
-// stays small beside the transcript it is asked with. To be revisited when an
-// agent's schema presses against it.
+// MaxSummarySchemaChars bounds a summary's schema, encoded as JSON: room for a few dozen described
+// fields. A round guess.
 const MaxSummarySchemaChars = 16000
 
-// CheckSummarySchema refuses a summary schema that isn't a JSON object whose
-// type is object, or is over MaxSummarySchemaChars: the summary's structured
-// part is one object, so a schema for anything else could never be met.
+// CheckSummarySchema refuses a summary schema that isn't a JSON object of type object, or is over
+// MaxSummarySchemaChars: the structured part is one object.
 func CheckSummarySchema(schema json.RawMessage) error {
 	if len(schema) > MaxSummarySchemaChars {
 		return fmt.Errorf("summary schema is %d characters as JSON, at most %d", len(schema), MaxSummarySchemaChars)
@@ -202,10 +186,9 @@ func CheckSummarySchema(schema json.RawMessage) error {
 	return checkSubschema("the schema", top)
 }
 
-// checkSubschema refuses a part of a summary schema that says nothing of what
-// may stand there: no type, alternatives, value or reference. The Claude API
-// holds an answer to a schema only when every part does, so a part with none
-// of them would make every summary of the agent's fail there.
+// checkSubschema refuses a part of a summary schema that says nothing of what may stand there: no
+// type, alternatives, value or reference. The model API holds an answer to a schema only when
+// every part does, so such a part would fail every summary.
 func checkSubschema(where string, s map[string]any) error {
 	if !slices.ContainsFunc([]string{"type", "anyOf", "oneOf", "allOf", "enum", "const", "$ref"}, func(k string) bool { _, ok := s[k]; return ok }) {
 		return fmt.Errorf("summary schema: %s needs a type, anyOf, oneOf, allOf, enum, const or $ref", where)
@@ -243,14 +226,12 @@ func checkPart(where string, part any) error {
 
 var modelName = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,63}$`)
 
-// IsModelName reports whether name can name a model: the form a model
-// service's names take, checked at publish so a stray character fails there
-// and not on every turn.
+// IsModelName reports whether name can name a model, checked at publish so a stray character
+// fails there and not on every turn.
 func IsModelName(name string) bool { return modelName.MatchString(name) }
 
-// A style is at most 32 characters: Kokoro's styles are about ten (gongitsune is the longest
-// seen), so 32 leaves room for new voices while refusing a name that is really text. A round
-// guess, to be checked when a voice with a longer style appears.
+// A style is at most 32 characters: existing styles are about ten, so this leaves room while
+// refusing a name that is really text. A round guess.
 var voiceName = regexp.MustCompile(`^[a-z]{2}_[a-z0-9]{1,32}$`)
 
 // IsVoiceName reports whether name can name a voice: a language and a style
@@ -258,16 +239,14 @@ var voiceName = regexp.MustCompile(`^[a-z]{2}_[a-z0-9]{1,32}$`)
 // name reaches any request to the text-to-speech service.
 func IsVoiceName(name string) bool { return voiceName.MatchString(name) }
 
-// The speeds a voice may be asked to speak at: half the voice's pace to double
-// it. A round guess at the range that stays understandable; to be checked by
-// ear on Kokoro's voices once an agent asks for one near an end.
+// The speeds a voice may be asked to speak at: half the voice's pace to double it. A round guess
+// at the range that stays understandable.
 const (
 	MinSpeed = 0.5
 	MaxSpeed = 2.0
 )
 
-// IsSpeed reports whether speed lies within MinSpeed and MaxSpeed, the bounds
-// included. NaN is not a speed.
+// IsSpeed reports whether speed lies within MinSpeed and MaxSpeed, bounds included.
 func IsSpeed(speed float64) bool { return speed >= MinSpeed && speed <= MaxSpeed }
 
 // summaryRecordTags are the tags the summary's record renders its own parts in.
@@ -275,9 +254,8 @@ var summaryRecordTags = []string{"instructions", "transcript", "documents", "scr
 
 var blockName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 
-// IsBlockName reports whether name can name a block of text a product sends,
-// as session context or as screen input: an agent's instructions refer to it,
-// and the prompt renders it as a tag, so nothing else may appear in one.
+// IsBlockName reports whether name can name a block of text a product sends, as session context
+// or screen input; the prompt renders it as a tag, so nothing else may appear in one.
 func IsBlockName(name string) bool { return blockName.MatchString(name) }
 
 // hasNUL reports a NUL in any text of the agent, raw in the file or written as an escape in its YAML
