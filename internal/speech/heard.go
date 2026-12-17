@@ -9,15 +9,11 @@ import (
 )
 
 // browserDelay is how long after a packet arrives the browser plays it: its
-// jitter buffer, whose target was measured at Chrome's 20 ms floor, plus
-// about 20 ms for its audio output. A round guess, to be measured once the
-// page reports what it has played.
+// jitter buffer's measured 20 ms plus about 20 ms of output. A round guess.
 const browserDelay = 40 * time.Millisecond
 
-// captureDelay is how long after the user says something it reaches voice, beside the network: the
-// browser captures the microphone 10 ms at a time and Opus sends it 20 ms a packet, so the end of a
-// packet's sound is about 30 ms old as the packet leaves. Those two figures added, measured once
-// the page reports what it has played.
+// captureDelay is how long after the user says something it reaches voice, beside the network:
+// derived from the browser's 10 ms microphone capture plus Opus's 20 ms packet.
 const captureDelay = 30 * time.Millisecond
 
 // sent is one packet played: the phrase it speaks, its number in that phrase
@@ -29,11 +25,9 @@ type sent struct {
 }
 
 // heard returns how many bytes of the reply's text the user had heard when
-// their word came, at cutIn, over a connection with the given round trip:
-// every phrase whose packets had all gone out a round trip and the browser's
-// delay before, then the share of the phrase playing whose packets had gone
-// out, back to the end of its last whole word. A phrase whose length isn't
-// known counts as not heard. It errs short: a word half heard isn't counted.
+// their word came, at cutIn: every phrase whose packets had all gone out by
+// heardBy, then the share of the phrase playing, back to the end of its last
+// whole word. It errs short: a word half heard isn't counted.
 func heard(packets []sent, cutIn time.Time, roundTrip time.Duration) int {
 	by := heardBy(cutIn, roundTrip)
 	last := -1
@@ -114,9 +108,7 @@ func (a *aired) due() time.Time {
 }
 
 // heard returns the turn whose reply's audio was reaching the user when they
-// said what reached voice at at, or nil: by the same estimate as the part of a
-// reply heard, its first packet had been heard by then, and it was still
-// playing or its last packet was still being heard.
+// said what reached voice at at, or nil.
 func (a *aired) heard(at time.Time, roundTrip time.Duration) *turnRun {
 	a.mu.Lock()
 	defer a.mu.Unlock()

@@ -193,12 +193,9 @@ func TestATypedTurnIsAnsweredInTextAtOnceAndSpokenInRealTime(t *testing.T) {
 	if playedByDone >= len(played) {
 		t.Errorf("all %d packets had played when the text was done: the text waited for the audio", playedByDone)
 	}
-	// A packet holds 20 ms of audio, so packets sent faster than that would
-	// pile up in the browser, and the reply would end before it was heard.
-	// The pace is kept when each packet is sent, but the times here are when
-	// each arrived, so a first packet handed over late shortens the span: half
-	// a packet of slack takes that, and a packet sent a whole slot early still
-	// fails.
+	// A packet holds 20 ms of audio, so packets sent faster would pile up in
+	// the browser. The times here are when each arrived, so half a packet of
+	// slack allows for a first packet handed over late.
 	if took, least := played[len(played)-1].At.Sub(played[0].At), time.Duration(len(played)-1)*speech.PacketDuration-speech.PacketDuration/2; took < least {
 		t.Errorf("%d packets went out over %s, want at least %s: one every %s", len(played), took, least, speech.PacketDuration)
 	}
@@ -485,8 +482,7 @@ func (h heldFinish) Finish(ctx context.Context, t conversation.Turn) error {
 }
 
 // unblocked is how long Close gets to return while a turn is still being
-// saved: far longer than Close takes when it doesn't wait (microseconds),
-// short enough to keep the test quick.
+// saved: far longer than Close takes when it doesn't wait.
 const unblocked = 50 * time.Millisecond
 
 func TestCloseReturnsOnlyOnceTheTurnInFlightIsSaved(t *testing.T) {
@@ -815,8 +811,7 @@ func TestARetryAfterAFailureIsTheTurnTheNextOneInterrupts(t *testing.T) {
 }
 
 // heldPrompt is a turn store that, once armed, holds the first prompt read
-// until release is closed, so that turn is still being taken while others
-// arrive.
+// until release is closed.
 type heldPrompt struct {
 	conversation.Turns
 	armed   *atomic.Bool

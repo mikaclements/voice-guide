@@ -120,9 +120,7 @@ func TestEachPacketSaysHowManyPacketsItsPhraseHas(t *testing.T) {
 }
 
 // window is how long the test holds each step so a phrase asked for too early arrives within
-// it and is caught: a request on this machine takes a few milliseconds. A correct Speak passes
-// whatever its length, but on a slow machine a Speak that asks too early could slip past it:
-// proving that a request never comes needs a hook into Speak, which isn't worth its cost here.
+// it and is caught: a request on this machine takes a few milliseconds.
 const window = 50 * time.Millisecond
 
 func TestEachPhraseIsAskedForOnceTheOneBeforeIsMadeAndWhileItPlays(t *testing.T) {
@@ -319,8 +317,7 @@ func TestADeadlineOfNoTimeIsTheDefault(t *testing.T) {
 }
 
 // TestLiveKokoroSpeaksRepliesInTimeToPlayThem runs against a real Kokoro-FastAPI when
-// TEST_KOKORO_URL names one; .claude/skills/measure/check-tts.sh starts one and runs it. The
-// replies are the kind an interviewer asks.
+// TEST_KOKORO_URL names one; .claude/skills/measure/check-tts.sh starts one and runs it.
 func TestLiveKokoroSpeaksRepliesInTimeToPlayThem(t *testing.T) {
 	url := os.Getenv("TEST_KOKORO_URL")
 	if url == "" {

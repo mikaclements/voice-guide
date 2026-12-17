@@ -11,14 +11,11 @@ import (
 )
 
 // maxPacketBytes bounds one packet; the adapter bounds a whole phrase. An Opus frame is at most
-// 1,275 bytes and Kokoro's headers a few dozen, so a longer packet means a broken stream, and
-// reading on would only fill memory.
+// 1,275 bytes and Kokoro's headers a few dozen, so a longer packet means a broken stream.
 const maxPacketBytes = 64 << 10
 
 // readOpus reads an Ogg Opus stream (RFC 7845) and hands each audio packet to packet as soon as
-// its page arrives, after checking the stream's two header packets. Kokoro puts a second of
-// audio, 50 packets, in each page, so packets are split by the page's segment sizes; a reader
-// that returns whole pages would lose where each packet ends. It stops at the end of the
+// its page arrives, after checking the stream's two header packets. It stops at the end of the
 // stream, at the first error, or when packet returns false.
 func readOpus(r io.Reader, packet func([]byte) bool) error {
 	var header [27]byte

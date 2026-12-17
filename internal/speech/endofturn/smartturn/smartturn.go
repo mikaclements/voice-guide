@@ -17,10 +17,8 @@ import (
 	"github.com/mikaclements/voice-guide/internal/speech"
 )
 
-// DefaultDeadline bounds one check unless set otherwise. Checks took 79 to 142 ms over HTTP across
-// every .claude/skills/measure/check-stt.sh run on an M3 Pro, so a second is about seven times
-// the slowest, room for a busy machine; measured again with spoken turns. It only matters when the maximum wait for the user is
-// longer than the pause before the check plus a second; otherwise the maximum wait decides first.
+// DefaultDeadline bounds one check unless set otherwise: about seven times the slowest measured,
+// room for a busy machine.
 const DefaultDeadline = time.Second
 
 // turnSamples is how many 16 kHz samples the check reads.

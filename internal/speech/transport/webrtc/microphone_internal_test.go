@@ -15,8 +15,7 @@ import (
 	"github.com/mikaclements/voice-guide/internal/speech"
 )
 
-// recorded returns the audio packets of a recording of 20 ms packets, made
-// as the microphone tests say.
+// recorded returns the audio packets of a recording of 20 ms packets.
 func recorded(t *testing.T) [][]byte {
 	t.Helper()
 	b, err := os.ReadFile("testdata/can-you-tell-me-more.opus")

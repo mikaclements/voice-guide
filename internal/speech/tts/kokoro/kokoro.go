@@ -23,18 +23,15 @@ import (
 const phrasesAhead = 64
 
 // maxPhrasePackets bounds the packets held for one phrase while it is read whole: 60s of audio,
-// where a phrase is a sentence of a few seconds, so more means a broken stream, and reading on
-// would only fill memory. A round guess, far from any sentence measured.
+// where a phrase is a sentence of a few seconds, so more means a broken stream. A round guess.
 const maxPhrasePackets = 3000
 
 // maxPhraseBytes bounds the bytes held for one phrase: 3,000 packets of the largest Opus frame,
-// 1,275 bytes, rounded up, so oversized packets can't fill memory within the packet bound. Derived
-// from that bound; Kokoro's packets measured at most 327 bytes.
+// 1,275 bytes, rounded up. Derived from maxPhrasePackets.
 const maxPhraseBytes = 4 << 20
 
-// DefaultFirstAudio is how long Kokoro has to make a phrase unless set otherwise. It made a
-// 16-word sentence in 1.33s on an M3 Pro, so 5s leaves room for longer sentences or a busy
-// Kokoro, while a user left in silence learns soon that something failed.
+// DefaultFirstAudio is how long Kokoro has to make a phrase unless set otherwise: a few times a
+// measured sentence's, so a user left in silence learns soon that something failed.
 const DefaultFirstAudio = 5 * time.Second
 
 // Options tune how Kokoro is asked; the zero value is the default.
@@ -124,11 +121,8 @@ func voiceName(raw json.RawMessage) (string, error) {
 }
 
 // Speak asks Kokoro for each phrase once the phrase before is made, so the next is made while
-// this one plays, one at a time: asked for together, phrases slow each other (measured on an M3
-// Pro: a 6-word phrase took 0.77s alone, 2.0s beside the next). Never more than one phrase is
-// made ahead of what plays, so stopping wastes little. Kokoro sends a phrase's audio only once
-// it has made all of it, which is why the first phrase is short. Cancelling ctx closes Kokoro's
-// request too. After a failure it keeps reading text until text is closed.
+// this one plays, one at a time: asked for together, phrases slow each other. Cancelling ctx
+// closes Kokoro's request too. After a failure it keeps reading text until text is closed.
 func (k *TextToSpeech) Speak(ctx context.Context, voice string, speed float64, text <-chan string) <-chan speech.Packet {
 	out := make(chan speech.Packet)
 	go func() {

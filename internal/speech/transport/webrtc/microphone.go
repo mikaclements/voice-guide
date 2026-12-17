@@ -12,24 +12,18 @@ import (
 )
 
 // listenStep is the audio each stretch the transport yields holds: 20 ms,
-// the packet browsers usually send. Packets of other lengths are cut or
-// joined to it, so listenAhead stretches are a set time whatever the browser
-// sends.
+// the packet browsers usually send; other lengths are cut or joined to it.
 const listenStep = speech.ListenRate / 50
 
-// listenAhead bounds the microphone audio decoded but not yet taken: 50
-// stretches of 20 ms, a second. Speech gets through a second of audio in
-// milliseconds, so it falls this far behind only when stalled, and then the
-// newest audio is dropped rather than piled up: a round guess.
+// listenAhead bounds the microphone audio decoded but not yet taken: a second,
+// beyond which the newest audio is dropped. A round guess.
 const listenAhead = 50
 
 // maxMissing is speech.MaxMissing in samples.
 const maxMissing = int(speech.MaxMissing * speech.ListenRate / time.Second)
 
 // maxMisorder is how far behind the last packet taken one may be numbered
-// and still be taken for late: 100, as RFC 3550 suggests. Further back, the
-// browser may have started its numbering again, which two packets in order
-// show.
+// and still be taken for late: 100, as RFC 3550 suggests.
 const maxMisorder = 100
 
 // opusClock is the rate RTP timestamps count Opus audio at, whatever rate it
@@ -41,11 +35,9 @@ const opusClock = 48_000
 const maxPacketSamples = speech.ListenRate * 120 / 1000
 
 // microphone decodes the browser's microphone packets and yields their audio
-// on audio in stretches of listenStep. It keeps the audio's time by the
-// packets' numbers and timestamps: a duplicate, or a packet that comes too
+// on audio in stretches of listenStep. A duplicate, or a packet that comes too
 // late, is dropped; audio that never came counts as missing, and so does audio
-// speech was too slow to take. It logs each Opus mode the first time it comes,
-// so what browsers send is known, and at the end what it dropped and why.
+// speech was too slow to take.
 type microphone struct {
 	audio   chan<- speech.UserAudio
 	log     *slog.Logger
@@ -150,9 +142,8 @@ func (m *microphone) end() {
 		"lost_ms", m.lost*1000/speech.ListenRate, "dropped_ms", m.dropped*1000/speech.ListenRate)
 }
 
-// mode names how an Opus packet was coded, from its configuration number, the
-// top five bits of its first byte (RFC 6716, section 3.1): SILK, made for
-// speech; CELT, for music and low delay; or hybrid, the two at once.
+// mode names how an Opus packet was coded, from the top five bits of its
+// first byte (RFC 6716, section 3.1).
 func mode(toc byte) string {
 	switch config := toc >> 3; {
 	case config < 12:

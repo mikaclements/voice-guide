@@ -10,18 +10,12 @@ import (
 	"uuid"
 )
 
-// prefixAudio is how much audio from before speech began goes to speech-to-text with it, unless
-// an utterance heard before already sent it: 0.3 s. Speech detection judges a word's quiet start, a
-// breath or a soft consonant, as silence for a frame or two, and speech-to-text needs it to hear
-// the word; 0.3 s holds that with room, for a little silence more to recognise. A round guess,
-// measured once spoken turns' transcripts are compared with what was said: first words lost
-// mean longer, none lost at a shorter one means shorter.
+// prefixAudio is how much audio from before speech began goes to speech-to-text with it: speech
+// detection judges a word's quiet start as silence for a frame or two. A round guess.
 const prefixAudio = 300 * time.Millisecond
 
-// sttAhead bounds the pieces of the user's audio waiting for speech-to-text to take them: 256,
-// about 5 s of the 20 ms stretches the transport yields. Speech-to-text takes each in
-// milliseconds and gives up on a stuck service within a few seconds, so a full queue means it is
-// stuck; an utterance that doesn't fit is dropped rather than held.
+// sttAhead bounds the pieces of the user's audio waiting for speech-to-text: about 5 s of 20 ms
+// stretches, so a full queue means it is stuck; an utterance that doesn't fit is dropped.
 const sttAhead = 256
 
 // errBehind loses an utterance speech-to-text was too far behind to take.
@@ -51,10 +45,8 @@ type heardTurn struct {
 	continues *turnRun
 }
 
-// spokenTurns makes turns of what the user says on one audio connection: it notices their
-// speech, streams it to speech-to-text, asks the end-of-turn check at each pause, tells the page
-// what it hears, cuts in on the agent when the user speaks over it, and hands each finished turn
-// over to be taken. It runs on the goroutine that listens to the connection's microphone.
+// spokenTurns makes turns of what the user says on one audio connection and hands each finished
+// turn over to be taken. It runs on the goroutine that listens to the connection's microphone.
 type spokenTurns struct {
 	s       *Service
 	conn    Connection
@@ -70,11 +62,8 @@ type spokenTurns struct {
 	next  int
 	sent  int64
 	// backlog holds, in order, the ends and drops that found the queue full until speech-to-text
-	// takes them: none is ever lost, since speech-to-text numbers utterances by them. An end keeps
-	// the last of its utterance's audio, a frame or so, so an utterance whose audio all got through
-	// is still heard. Only these wait there, one an utterance, so it grows no faster than the user
-	// speaks, and only while speech-to-text is stuck. dropping says the open utterance didn't fit
-	// and was dropped.
+	// takes them: none is ever lost, since speech-to-text numbers utterances by them. dropping says
+	// the open utterance didn't fit and was dropped.
 	backlog  []UtteranceAudio
 	dropping bool
 
@@ -129,8 +118,7 @@ func newSpokenTurns(s *Service, conn Connection, session uuid.UUID, r *replies) 
 }
 
 // listen hears the connection's microphone until ctx ends, handing each turn the user speaks to r,
-// which begins it, and cutting in on the reply reaching the user when they speak over it. What it
-// notices is logged too, where in the audio, never the audio.
+// which begins it, and cutting in on the reply reaching the user when they speak over it.
 func (s *Service) listen(ctx context.Context, conn Connection, session uuid.UUID, r *replies) {
 	st := newSpokenTurns(s, conn, session, r)
 	defer st.stop()
@@ -213,9 +201,7 @@ func (st *spokenTurns) overAgent(at time.Time) bool {
 
 // speech opens an utterance, in the turn being spoken or a new one, and the speech-to-text stream
 // with the first. Its audio starts prefixAudio before the speech did, or where the utterance
-// before stopped sending, if later, so no audio of an utterance heard goes twice. After a blip
-// passed over, that is where the blip's speech ended: the quiet after it went only with an
-// utterance dropped, which speech-to-text has let go of, so it may go again.
+// before stopped sending, if later, so no audio of an utterance heard goes twice.
 func (st *spokenTurns) speech(ctx context.Context, e event) {
 	st.replies.userActive()
 	if st.audio == nil {
@@ -283,9 +269,8 @@ func (st *spokenTurns) pause(ctx context.Context, e event) {
 func (t *spokenTurn) failed() bool { return len(t.lost) > 0 }
 
 // passOver lets go of speech over the agent that never cut in, a click or a cough too short to be
-// held, its speech ending at end: it isn't a turn of its own, so the model never answers it, and
-// the page, never told of it, isn't told now. Its utterance, still open, is dropped through the
-// swap point, so speech-to-text works out no final text for it ahead of what the user says next.
+// held, its speech ending at end: it isn't a turn, and the page was never told of it. Its open
+// utterance is dropped, so speech-to-text works out no final text for it.
 func (st *spokenTurns) passOver(end int64) {
 	t := st.turn
 	if !st.dropping {
@@ -300,10 +285,8 @@ func (st *spokenTurns) passOver(end int64) {
 }
 
 // interruptOnHeld runs when the turn being spoken has been held: its speech lasted the interrupt
-// speech. The turn is now one to hand over, however it began. If the agent's reply is reaching
-// the user, it stops at once and is saved as far as it was heard, before this turn is handed over
-// with the rest of what the user says. The page was not told of speech over the agent until now,
-// so it gets the words heard so far.
+// speech. A reply reaching the user stops at once and is saved as far as it was heard. The page
+// was not told of speech over the agent until now, so it gets the words heard so far.
 func (st *spokenTurns) interruptOnHeld(e event) {
 	t := st.turn
 	if t == nil || !t.speaking {
@@ -319,10 +302,8 @@ func (st *spokenTurns) interruptOnHeld(e event) {
 }
 
 // most ends the turn's speech at end, the most one turn's may run to: the turn is closed, taken
-// with what was heard up to there once its final texts are in, without the end-of-turn check. The
-// rest of that speech isn't heard; speaking again after a pause is a new turn, even
-// before the closed one's texts are in. The most counts from the turn's first audio sent, so no
-// utterance holds more than that. Speech over the agent that never cut in is passed over instead.
+// once its final texts are in, without the end-of-turn check. The rest of that speech isn't heard;
+// speaking again after a pause is a new turn. Speech over the agent is passed over instead.
 func (st *spokenTurns) most(ctx context.Context, end int64) {
 	t := st.turn
 	if t.undecided {
@@ -521,8 +502,7 @@ func (st *spokenTurns) handOverWhenReady(ctx context.Context, t *spokenTurn) {
 
 // reopenTaken reopens the turn last handed over when the user, beginning to speak at began, talks on
 // before its reply has reached them: the reply stops, the turn is taken back, and the page is told,
-// then shown the turn's words again, which what the user says now joins. A turn whose speech ran to
-// the most one may hold isn't reopened: speaking again after it is a new turn.
+// then shown the turn's words again. A turn whose speech ran to the most isn't reopened.
 func (st *spokenTurns) reopenTaken(e event, began time.Time) *spokenTurn {
 	t := st.taken
 	if t == nil || t.capped {

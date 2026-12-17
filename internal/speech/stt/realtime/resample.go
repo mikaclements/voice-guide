@@ -7,10 +7,8 @@ import (
 
 // upsampler turns 16 kHz samples into 24 kHz ones across the chunks of a stream. Each output
 // sample lies two thirds of an input sample after the one before and is interpolated between
-// its two neighbours. That leaves faint images of the speech between 8 and 12 kHz, which do no
-// harm here: recognisers read 16 kHz audio, so the service filters them out going back down. It
-// keeps the last sample of the chunk before, and where the next output lies, in thirds of a
-// sample from the first sample held.
+// its two neighbours. It keeps the last sample of the chunk before, and where the next output
+// lies, in thirds of a sample from the first sample held.
 type upsampler struct {
 	last []int16
 	next int

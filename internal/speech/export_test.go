@@ -16,8 +16,7 @@ func (s *Service) Held() int {
 }
 
 // Served returns a channel closed once the session's connection held now has
-// been let go and its turns saved, so a test waits for it instead of polling
-// Held; nil if none is held.
+// been let go and its turns saved; nil if none is held.
 func (s *Service) Served(session uuid.UUID) <-chan struct{} {
 	s.mu.Lock()
 	defer s.mu.Unlock()

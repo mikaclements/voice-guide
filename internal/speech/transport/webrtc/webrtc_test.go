@@ -20,11 +20,9 @@ import (
 
 var loopback = net.IPv4(127, 0, 0, 1)
 
-// wait bounds how long a test waits for a connection to open or end: both
-// take milliseconds on this machine's loopback, so 5s means it never will.
+// wait bounds how long a test waits for a connection to open or end: both take milliseconds.
 const wait = 5 * time.Second
 
-// maxMessage is the transport's limit on a browser's message in these tests.
 const maxMessage = 1024
 
 func newTransport(t *testing.T) *webrtctransport.Transport {
@@ -65,8 +63,7 @@ func freeUDPPort(t *testing.T) int {
 	return c.LocalAddr().(*net.UDPAddr).Port
 }
 
-// peer is the browser's side: it asks to receive audio, or sends its
-// microphone too, and opens a data channel.
+// peer is the browser's side.
 type peer struct {
 	pc       *webrtc.PeerConnection
 	dc       *webrtc.DataChannel
@@ -148,7 +145,6 @@ func (p *peer) offer(t *testing.T) string {
 	return p.pc.LocalDescription().SDP
 }
 
-// connect answers the peer's offer and waits for its data channel to open.
 func connect(t *testing.T, tr *webrtctransport.Transport, p *peer) speech.Connection {
 	t.Helper()
 	conn, _ := connectAnswered(t, tr, p)
@@ -316,9 +312,8 @@ func TestClosingTellsTheBrowserWhyAndEndsTheConnectionForBothSides(t *testing.T)
 	waitFor(t, closed, "Close to return")
 	waitFor(t, conn.Done(), "the connection to end")
 	waitFor(t, p.closed, "the browser to see the connection end")
-	// The server waits for the browser's acknowledgement, which comes from the
-	// browser's network stack; its message handler can run a moment after the
-	// connection reports closed, so the test waits for the message too.
+	// The browser's message handler can run a moment after the connection
+	// reports closed, so the test waits for the message too.
 	select {
 	case m := <-p.messages:
 		if want := `{"type":"closing","reason":"replaced"}`; m != want {
@@ -369,8 +364,7 @@ func TestConnectionsSharingOnePortAreToldApart(t *testing.T) {
 func TestAnAnnouncedAddressTakesThePlaceOfTheMachinesOwnInTheAnswer(t *testing.T) {
 	port := freeUDPPort(t)
 	// 192.0.2.0/24 is reserved for documentation, so nothing answers there: the connection opens
-	// because the server's checks reach the browser, which learns the real address from them, as a
-	// browser behind a published port does from the packets the forwarder passes on.
+	// because the server's checks reach the browser, which learns the real address from them.
 	announced := net.ParseIP("192.0.2.10")
 	_, answer := connectAnswered(t, newTransportOnPort(t, port, announced), newPeer(t, true))
 	if want := fmt.Sprintf("192.0.2.10 %d typ host", port); !strings.Contains(answer, want) {

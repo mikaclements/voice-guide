@@ -1,8 +1,5 @@
 // Package http is speech's part of the public HTTP API: setting up and ending
-// a session's audio connection, the way WHIP (RFC 9725) does it. The browser
-// posts its SDP offer and gets the answer back, 201 with the connection's own
-// address; DELETE there ends that connection and no other. Its routes are
-// registered on the API's router, behind the ticket check.
+// a session's audio connection, the way WHIP (RFC 9725) does it.
 package http
 
 import (
@@ -18,16 +15,12 @@ import (
 	"github.com/mikaclements/voice-guide/internal/speech"
 )
 
-// offerLimit bounds an offer's size, so a caller can't make the server read
-// more. A browser's offer for audio and a data channel is 2 to 6 KB (one line
-// per codec and per address), so 64 KiB leaves room for many addresses.
+// offerLimit bounds an offer's size: a browser's offer is 2 to 6 KB, so 64 KiB
+// leaves room for many addresses.
 const offerLimit = 64 << 10
 
 // retryAfter is how many seconds a full server asks a browser to wait before
-// offering again: a round guess, long enough not to hammer a full server and
-// short enough for someone waiting; a connection that never connects frees
-// its place within about 30s, and behind a load balancer the retry may reach
-// another server at once.
+// offering again. A round guess.
 const retryAfter = "5"
 
 type handler struct {
@@ -36,9 +29,8 @@ type handler struct {
 	log *slog.Logger
 }
 
-// Register adds speech's routes to the API. Both are in one session: the
-// router answers a ticket on any other session's path 404 before they run, so
-// the ticket's session is the path's.
+// Register adds speech's routes to the API. The router answers a ticket on any
+// other session's path 404 before they run.
 func Register(rt *api.Router, svc *speech.Service) {
 	h := &handler{svc: svc, api: rt, log: rt.Log()}
 	rt.HandleTicket("POST /v1/sessions/{id}/audio", api.RequestTimeout, h.connect)

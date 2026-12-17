@@ -235,8 +235,7 @@ func TestABlockATurnCarriesCountsAgainstTheLimitUntilTheTurnIsSaved(t *testing.T
 	}
 }
 
-// The user draws on the board for nearly the idle time without a word: the screen change marks
-// the session active, so the sweep that would have ended it leaves it live.
+// The user draws on the board for nearly the idle time without a word.
 func TestAScreenChangeKeepsTheSessionFromIdlingOut(t *testing.T) {
 	sessions := touching{Sessions: sessionsfake.New(), touched: make(chan uuid.UUID, 1)}
 	h := newStoredTurnHarness(t, sessions, sessionsfake.NewTurnsFor(sessions.Sessions), &modelfake.Model{Pieces: replyPieces}, ttsfake.TextToSpeech{PacketsPerWord: 1},
@@ -260,8 +259,7 @@ func TestAScreenChangeKeepsTheSessionFromIdlingOut(t *testing.T) {
 	}
 }
 
-// As for speech heard: the mark finds the session ended and passes over it, saying nothing, and
-// the connection learns of the end from its next turn, refused.
+// The connection learns of the end from its next turn, refused.
 func TestAScreenChangeInAnEndedSessionIsLeftForTheNextTurnToRefuse(t *testing.T) {
 	sessions := touching{Sessions: sessionsfake.New(), touched: make(chan uuid.UUID, 1)}
 	warned := &logged{message: "mark the session active"}

@@ -24,8 +24,7 @@ import (
 	"github.com/mikaclements/voice-guide/internal/speech"
 )
 
-// newPeerWithMicrophone is a browser that sends its microphone as well as
-// receiving the agent's audio, as a page that was given the microphone does.
+// newPeerWithMicrophone is a browser that sends its microphone as well.
 func newPeerWithMicrophone(t *testing.T) *peer {
 	t.Helper()
 	p := newPeer(t, false)
@@ -63,7 +62,7 @@ type packet struct {
 }
 
 // recording returns a recording's audio packets, numbered and stamped as a
-// browser sends them: the timestamp counts audio at Opus's 48 kHz.
+// browser sends them.
 func recording(t *testing.T, name string) []packet {
 	t.Helper()
 	b, err := os.ReadFile(name)
@@ -101,8 +100,7 @@ func recording(t *testing.T, name string) []packet {
 	}
 }
 
-// decoded is the packets decoded in the order given, by a decoder that saw
-// only them: what the transport should yield of them.
+// decoded is what the transport should yield of the packets, in the order given.
 func decoded(t *testing.T, packets []packet) []int16 {
 	t.Helper()
 	decoder, err := pionopus.NewDecoderWithOutput(speech.ListenRate, 1)
@@ -122,7 +120,7 @@ func decoded(t *testing.T, packets []packet) []int16 {
 }
 
 // speak sends the packets on the peer's microphone track in the order given,
-// as fast as they go, and reports the first failure, or nil once all are sent.
+// as fast as they go.
 func speak(p *peer, packets []packet) <-chan error {
 	done := make(chan error, 1)
 	go func() {
@@ -145,8 +143,7 @@ type listened struct {
 	missing   map[int]int
 }
 
-// hear reads the microphone audio from conn until it has n samples of time,
-// counting what is missing.
+// hear reads the microphone audio from conn until it has n samples of time.
 func hear(t *testing.T, conn speech.Connection, n int) listened {
 	t.Helper()
 	h := listened{missing: map[int]int{}}
@@ -190,8 +187,7 @@ func reference(t *testing.T) []int16 {
 	return pcm
 }
 
-// logs keeps what a transport logs, as JSON, for a test to read once the
-// connection has ended.
+// logs keeps what a transport logs, as JSON.
 type logs struct {
 	mu  sync.Mutex
 	buf bytes.Buffer
@@ -229,9 +225,7 @@ func sent(t *testing.T, done <-chan error) {
 	}
 }
 
-// minSNR is how close to libopus the microphone audio must come, as a ratio
-// of the reference's power to that of the difference. pion/opus came to 47.8
-// dB on the recording's SILK third, its worst, and 50.1 dB over all of it; a
+// minSNR is how close to libopus the microphone audio must come, in dB: a
 // packet decoded wrongly, lost or out of order brings it near 0 dB.
 const minSNR = 40
 
@@ -299,8 +293,7 @@ func TestLostPacketsCountAsTheAudioTheyHeld(t *testing.T) {
 
 func TestDuplicatePacketsAndPacketsTooLateAreDropped(t *testing.T) {
 	packets := recording(t, everyMode)
-	// The 6th comes twice; the 21st after the 22nd, too late, so it counts
-	// as missing.
+	// The 6th comes twice; the 21st after the 22nd, too late.
 	order := slices.Concat(packets[:6], packets[5:20], packets[21:22], packets[20:21], packets[22:])
 	p := newPeerWithMicrophone(t)
 	conn := connect(t, newTransport(t), p)
@@ -328,8 +321,7 @@ func TestATimestampJumpCountsAsAtMostTenSecondsMissing(t *testing.T) {
 	}
 }
 
-// renumbered returns the packets numbered on from seq and stamped on from ts,
-// as a browser that started there sends them.
+// renumbered returns the packets numbered on from seq and stamped on from ts.
 func renumbered(packets []packet, seq uint16, ts uint32) []packet {
 	out := slices.Clone(packets)
 	for i := range out {

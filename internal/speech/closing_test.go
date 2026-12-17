@@ -44,8 +44,7 @@ func waitFor(t *testing.T, ch <-chan struct{}, what string) {
 }
 
 // settle is how long a test watches for a turn taken while a connection
-// closes: nothing tells it a turn was let go, so it watches a while, many
-// times what taking one takes on a fake, before it lets the close finish.
+// closes: nothing tells it a turn was let go.
 const settle = 200 * time.Millisecond
 
 // sentWithin returns the messages c is sent within d.
