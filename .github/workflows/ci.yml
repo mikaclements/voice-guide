@@ -93,7 +93,7 @@ jobs:
       - name: Python checks (Ruff, tests)
         run: scripts/lib/check-py.sh
 
-  # The size limit: added plus removed lines, lockfiles, generated files and docs-only changes left
+  # The size limit: added lines, lockfiles, generated files and docs-only changes left
   # out. A pull request a maintainer labels size-exception skips it.
   size:
     if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'size-exception')
