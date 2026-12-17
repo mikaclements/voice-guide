@@ -128,13 +128,13 @@ test("sends the layers as cached system blocks and the conversation with the new
   assert.equal(calls[0]?.signal, never);
 });
 
-test("Haiku has thinking turned off its own way; a model with no rule is refused before any call", async () => {
+test("Haiku has thinking turned off its own way; a model with no row is refused before any call", async () => {
   const { stream, calls } = fakeApi({ events: [] });
   await collect(provider(stream).reply({ ...request, model: "claude-haiku-5-5" }, never));
   assert.deepEqual(calls[0]?.params.thinking, { type: "disabled" });
 
   await assert.rejects(
-    collect(provider(stream).reply({ ...request, model: "claude-opus-5-5" }, never)),
+    collect(provider(stream).reply({ ...request, model: "claude-unknown-1" }, never)),
     (err) =>
       err instanceof ProviderError &&
       err.kind === "bad_request" &&
@@ -334,7 +334,15 @@ test("an ask outside any session has the background deadline; a turn keeps its o
   );
 });
 
-test("an ask outside any session on a model with no thinking rule thinks by default, with room; a live reply is still refused", async () => {
+test("a live reply on a model that can't turn thinking off keeps the reply's cap, with room for its thinking", async () => {
+  const { stream, calls } = fakeApi({ events: [delta("Go on.")] });
+  await collect(provider(stream).reply({ ...request, model: "claude-opus-5-5" }, never));
+  assert.equal("thinking" in (calls[0]?.params ?? {}), false);
+  assert.equal(calls[0]?.params.max_tokens, 512 + 4_000);
+  assert.deepEqual(calls[0]?.params.output_config, { effort: "low" });
+});
+
+test("an ask outside any session on a model that can't turn thinking off thinks by default, with room; a live reply with no row is still refused", async () => {
   const { stream, calls } = fakeApi({ events: [delta("Covered the lamp.")] }, { events: [] });
   const summary = { ...request, model: "claude-opus-5-5", sessionId: undefined };
   const events = await collect(provider(stream).reply(summary, never));
@@ -348,7 +356,7 @@ test("an ask outside any session on a model with no thinking rule thinks by defa
   assert.equal(calls[1]?.params.max_tokens, 512);
 
   await assert.rejects(
-    collect(provider(stream).reply({ ...request, model: "claude-opus-5-5" }, never)),
+    collect(provider(stream).reply({ ...request, model: "claude-unknown-1" }, never)),
     (err) => err instanceof ProviderError && err.kind === "bad_request",
   );
   assert.equal(calls.length, 2);

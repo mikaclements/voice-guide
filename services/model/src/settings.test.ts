@@ -81,3 +81,13 @@ test("the API key is read for claude-api only, which refuses to start without on
       err instanceof Error && err.message.includes("MODEL_PORT") && !err.message.includes(key),
   );
 });
+
+test("MODEL_EFFORT overrides every model's effort with one thinking turned off takes, or each model's own; unset leaves each row's", () => {
+  assert.equal(settingsFromEnv(base).effort, undefined);
+  assert.equal(settingsFromEnv({ ...base, MODEL_EFFORT: "" }).effort, undefined);
+  for (const effort of ["low", "medium", "high", "default"])
+    assert.equal(settingsFromEnv({ ...base, MODEL_EFFORT: effort }).effort, effort);
+  // Haiku 5.5 and Sonnet 5.5 refuse thinking turned off above high.
+  for (const value of ["xhigh", "max", "lowest", "LOW", " low", "1"])
+    assert.throws(() => settingsFromEnv({ ...base, MODEL_EFFORT: value }), /MODEL_EFFORT/);
+});

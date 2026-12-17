@@ -171,6 +171,38 @@ test("maps the layered prompt to a tool-less, thinking-off call on the requested
   assert.ok(prompt.endsWith("Mostly by batching."));
 });
 
+test("a live reply on a model with no row is refused before any process starts", async () => {
+  const { query, calls } = fakeQuery([success]);
+  await assert.rejects(
+    collect(newProvider(query).reply({ ...request, model: "claude-unknown-1" }, never)),
+    (err) => err instanceof ProviderError && err.kind === "bad_request",
+  );
+  assert.equal(calls.length, 0);
+});
+
+test("Sonnet's thinking goes off in the request body, with Claude Code's own off; other models' through the option", async () => {
+  const { query, calls } = fakeQuery([success], [success], [success]);
+  const provider = newProvider(query);
+  for (const [i, model] of ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"].entries())
+    await collect(provider.reply({ ...request, model, sessionId: `s${i}` }, never));
+  const [sonnet, haiku, opus] = calls.map((c) => c.options);
+  assert.equal(sonnet?.thinking, undefined);
+  // The two settings are all Sonnet's environment adds to every other model's.
+  assert.deepEqual(sonnet?.env, {
+    ...haiku?.env,
+    CLAUDE_CODE_DISABLE_THINKING: "1",
+    CLAUDE_CODE_EXTRA_BODY: JSON.stringify({ thinking: { type: "between_tools" } }),
+  });
+  assert.deepEqual(haiku?.thinking, { type: "disabled" });
+  // Opus can't turn thinking off; it keeps its own, at the least effort.
+  assert.equal(opus?.thinking, undefined);
+  assert.equal(opus?.effort, "low");
+  for (const options of [haiku, opus]) {
+    assert.equal(options?.env?.CLAUDE_CODE_DISABLE_THINKING, undefined);
+    assert.equal(options?.env?.CLAUDE_CODE_EXTRA_BODY, undefined);
+  }
+});
+
 test("Claude Code gets only the environment it needs, never the service's own secrets", async () => {
   const { query, calls } = fakeQuery([success]);
   const needed = {
@@ -303,7 +335,10 @@ test("a conversation the process hasn't seen exactly gets a fresh process", asyn
     ["reply cut short", (r) => nextTurn(r, "How much", "Ten times.")],
     // A speculative start was cancelled and the user's words merged with what came next.
     ["words merged", (r) => ({ ...r, newWords: "Mostly by batching, and caching." })],
-    ["another model", (r) => ({ ...nextTurn(r, "How much faster?", "Ten."), model: "other" })],
+    [
+      "another model",
+      (r) => ({ ...nextTurn(r, "How much faster?", "Ten."), model: "claude-opus-5-5" }),
+    ],
     ["another layer", (r) => ({ ...nextTurn(r, "How much faster?", "Ten."), stableLayers: [] })],
   ];
   for (const [name, change] of changes) {
@@ -495,7 +530,7 @@ test("cancelling a session process's reply ends it, closes the process and start
 test("the ask after a cancelled reply takes the process started for it, with the whole conversation", async () => {
   const words = [
     ["the same model and layers", request, 2],
-    ["another model", { ...request, model: "other" }, 3],
+    ["another model", { ...request, model: "claude-opus-5-5" }, 3],
   ] as const;
   for (const [name, next, processes] of words) {
     const { query, calls } = fakeQuery([delta("How ")], [delta("Why?"), success]);

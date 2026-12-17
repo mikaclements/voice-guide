@@ -1,4 +1,5 @@
 import { isIP } from "node:net";
+import { EFFORT_OVERRIDES, type EffortOverride, isEffortOverride } from "./models.ts";
 
 // How long one reply may run unless set. voice gives a turn 20s and keeps its last 5s for saving
 // how the turn ended, so a reply gets the other 15s; ending it here at the same point also stops
@@ -59,6 +60,9 @@ export interface Settings {
   // The API key, read for claude-api only, the one provider that bills it; never logged.
   apiKey?: string;
   maxTokens: number;
+  // Replaces the effort each model's row sets, on live replies, for the model tests that compare
+  // efforts; unset, each row's own.
+  effort?: EffortOverride;
   host: string;
   port: number;
   replyTimeoutMs: number;
@@ -99,9 +103,14 @@ export function settingsFromEnv(env: Record<string, string | undefined>): Settin
   if (isIP(host) === 0) {
     throw new Error(`MODEL_HOST must be an IP address, such as 127.0.0.1, got "${host}"`);
   }
+  const effort = env.MODEL_EFFORT || undefined;
+  if (effort !== undefined && !isEffortOverride(effort)) {
+    throw new Error(`MODEL_EFFORT must be one of ${EFFORT_OVERRIDES.join(", ")}, got "${effort}"`);
+  }
   return {
     provider,
     apiKey,
+    effort,
     host,
     port: whole("MODEL_PORT", DEFAULT_PORT, 1, 65_535),
     replyTimeoutMs: whole("MODEL_REPLY_TIMEOUT_MS", DEFAULT_REPLY_TIMEOUT_MS, 1_000, 600_000),

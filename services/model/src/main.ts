@@ -21,6 +21,7 @@ function providerFor(s: Settings): Provider {
         maxTokens: s.maxTokens,
         timeoutMs: s.replyTimeoutMs,
         backgroundTimeoutMs: s.backgroundReplyTimeoutMs,
+        effort: s.effort,
       });
     case "claude-subscription":
       return claudeSubscriptionProvider(undefined, process.env, {
@@ -28,6 +29,7 @@ function providerFor(s: Settings): Provider {
         backgroundApiTimeoutMs: s.backgroundReplyTimeoutMs,
         maxSessionProcesses: s.maxSessionProcesses,
         sessionProcessIdleMs: s.sessionProcessIdleMs,
+        effort: s.effort,
       });
     case "fake":
       return fakeProvider({
