@@ -24,7 +24,7 @@ const (
 // sits in the user's message so the model doesn't learn to write such notes.
 const interruptedNote = "(The user interrupted you; your last reply ends where they stopped hearing it.)"
 
-// interruptedSilentNote opens the user's message after they cut in before the
+// interruptedSilentNote opens the user's message after they interrupted before the
 // agent said anything, so the model doesn't take its earlier reply as cut.
 const interruptedSilentNote = "(The user interrupted you before you said anything.)"
 

@@ -38,10 +38,10 @@ var sentences = []string{
 	"The hardest part was keeping the read model consistent when events arrived out of order.",
 }
 
-// After the turns, the user asks, then cuts in on the reply's start, with no pause before it.
+// After the turns, the user asks, then interrupts the reply's start, with no pause before it.
 const (
-	asking = "What would you like to hear about next?"
-	cutIn  = "Actually I want to add something about the migration first."
+	asking       = "What would you like to hear about next?"
+	interrupting = "Actually I want to add something about the migration first."
 )
 
 // silence is one 20 ms Opus packet of silence, sent between sentences.
@@ -122,16 +122,16 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 	if err != nil {
 		return err
 	}
-	over, err := say(ctx, tts, cutIn)
+	over, err := say(ctx, tts, interrupting)
 	if err != nil {
 		return err
 	}
 	r, stopped, err := b.interrupt(ctx, first, over)
 	if err != nil {
-		return fmt.Errorf("cutting in: %w", err)
+		return fmt.Errorf("interrupting: %w", err)
 	}
-	fmt.Printf("cutting in\n  said:  %s\n  then, as its reply began: %s\n  heard: %s\n  reply: %s\n  first packet said over the reply to the reply's last audio packet: %d ms\n",
-		asking, cutIn, strings.Join(r.heard, " | "), r.reply.String(), stopped.Milliseconds())
+	fmt.Printf("interrupting\n  said:  %s\n  then, as its reply began: %s\n  heard: %s\n  reply: %s\n  first packet said over the reply to the reply's last audio packet: %d ms\n",
+		asking, interrupting, strings.Join(r.heard, " | "), r.reply.String(), stopped.Milliseconds())
 	return nil
 }
 
@@ -457,7 +457,7 @@ func (b *browser) interrupt(ctx context.Context, first, over [][]byte) (*outcome
 			return nil, 0, err
 		}
 		if done, err := b.drain(asked, last); done || err != nil {
-			return nil, 0, cmp.Or(err, errors.New("the reply ended before it was cut in on"))
+			return nil, 0, cmp.Or(err, errors.New("the reply ended before it was interrupted"))
 		}
 	}
 	began, r := b.next, &outcome{}
@@ -473,7 +473,7 @@ func (b *browser) interrupt(ctx context.Context, first, over [][]byte) (*outcome
 		return nil, 0, err
 	}
 	if !r.interrupted {
-		return nil, 0, errors.New("the reply played to its end: speaking over it didn't cut in")
+		return nil, 0, errors.New("the reply played to its end: speaking over it didn't interrupt")
 	}
 	// The interrupted reply's packets come every 20 ms until it stops; the next reply's come a second
 	// or more later, so a gap of 200 ms ends the first.

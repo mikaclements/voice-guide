@@ -44,7 +44,7 @@ model = load_model(model_dir, model_type="kokoro")
 
 
 class Gone(Exception):
-    """The caller hung up, as voice does when the user cuts in."""
+    """The caller hung up, as voice does when the user interrupts."""
 
 
 def speak(text: str, voice: str, speed: float = 1.0, gone=lambda: False) -> np.ndarray:
@@ -119,7 +119,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError):
-            pass  # the caller hung up, as voice does when the user cuts in
+            pass  # the caller hung up, as voice does when the user interrupts
 
     def do_GET(self):
         if self.path == "/v1/audio/voices":

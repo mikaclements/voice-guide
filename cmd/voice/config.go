@@ -168,7 +168,7 @@ func (cfg *config) loadAudio(getenv func(string) string) (err error) {
 	return err
 }
 
-// loadListening reads what notices speech, and how it tells speaking, pausing and cutting in.
+// loadListening reads what notices speech, and how it tells speaking, pausing and interrupting.
 func (cfg *config) loadListening(getenv func(string) string) (err error) {
 	switch cfg.detection = cmp.Or(getenv("VOICE_SPEECH_DETECTION"), "silero"); cfg.detection {
 	case "silero", "fake":
@@ -202,11 +202,11 @@ func (cfg *config) loadListening(getenv func(string) string) (err error) {
 	if cfg.listening.MaxSpeech, err = positiveDuration(getenv, "VOICE_MAX_SPEECH", defaultMaxSpeech); err != nil {
 		return err
 	}
-	// Continuous speech cuts in once it adds up to the interrupt speech, so a turn's most must be
+	// Continuous speech interrupts once it adds up to the interrupt speech, so a turn's most must be
 	// longer for it to be held. Scattered frames take longer to add up, may reach the most first, and
 	// are passed over as noise.
 	if cfg.listening.MaxSpeech <= cfg.listening.InterruptSpeech {
-		return fmt.Errorf("VOICE_MAX_SPEECH: %s is no longer than the interrupt speech, %s, so even continuous speech over the agent would reach it before it could cut in", cfg.listening.MaxSpeech, cfg.listening.InterruptSpeech)
+		return fmt.Errorf("VOICE_MAX_SPEECH: %s is no longer than the interrupt speech, %s, so even continuous speech over the agent would reach it before it could interrupt", cfg.listening.MaxSpeech, cfg.listening.InterruptSpeech)
 	}
 	if cfg.listening.MaxSpeech > mostSpeech {
 		return fmt.Errorf("VOICE_MAX_SPEECH: %s is longer than %s, the most audio the speech-to-text service holds in one utterance", cfg.listening.MaxSpeech, mostSpeech)

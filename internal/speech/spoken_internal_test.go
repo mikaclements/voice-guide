@@ -718,7 +718,7 @@ func TestABlipOverTheAgentIsPassedOverAndOpensNothingAfterIt(t *testing.T) {
 	}
 }
 
-func TestTwoTapsOverTheAgentDontCutIn(t *testing.T) {
+func TestTwoTapsOverTheAgentDontInterrupt(t *testing.T) {
 	// A frame of speech, five quiet, a frame of speech: one utterance spanning 0.2 s, two frames of it
 	// speech, then the pause.
 	h := newHearingHarness(t, frames(0.1, 20), frames(0.9, 1), frames(0.1, 5), frames(0.9, 1), frames(0.1, 7))
@@ -775,11 +775,11 @@ func TestAShortWordOverTheAgentCutsInOnItsOwnAndWhatFollowsJoinsItsTurn(t *testi
 	h.feed(7) // the pause
 	h.answer(t, true, nil)
 	if got, ok := h.turn(); !ok || got.words != "No— go back." {
-		t.Errorf("took %+v (%v), want one turn of both: the word that cut in, then what followed it", got, ok)
+		t.Errorf("took %+v (%v), want one turn of both: the word that interrupted, then what followed it", got, ok)
 	}
 }
 
-func TestHeldSpeechBeforeTheReplysFirstAudioDoesntCutIn(t *testing.T) {
+func TestHeldSpeechBeforeTheReplysFirstAudioDoesntInterrupt(t *testing.T) {
 	h := newHearingHarness(t, frames(0.1, 20), frames(0.9, 20))
 	run, _ := h.answering(t)
 	h.feed(20 + 20)
@@ -833,7 +833,7 @@ func TestSpeechOverTheAgentReachesThePageAndIsTakenOnceHeld(t *testing.T) {
 	h.say(0, "Sorry, one thing.", true)
 	h.answer(t, true, nil)
 	if got, ok := h.turn(); !ok || got.words != "Sorry, one thing." {
-		t.Errorf("took %+v (%v), want the speech that cut in taken as the next turn, from its first word", got, ok)
+		t.Errorf("took %+v (%v), want the speech that interrupted taken as the next turn, from its first word", got, ok)
 	}
 	want := []string{"Sorry,", "Sorry, one thing", "Sorry, one thing.", "Sorry, one thing. (final)"}
 	if heard := h.heard(t); !slices.Equal(heard, want) {

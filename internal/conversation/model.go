@@ -86,16 +86,16 @@ type modelReply struct {
 	report *ModelReport
 	// failed is a *ReplyFailedError naming why the model didn't finish, or nil.
 	failed error
-	// interrupted says the user cut in before the model let go of the reply,
+	// interrupted says the user interrupted before the model let go of the reply,
 	// which may still be running.
 	interrupted bool
-	// unfinished says the user cut in before the model's final event.
+	// unfinished says the user interrupted before the model's final event.
 	unfinished bool
 }
 
 // readReply reads the model's reply from events, handing each piece of text to
 // send as it arrives, until the model lets go of the channel or the user cuts
-// in by closing interrupt, which a nil interrupt never does. After a cut-in the
+// in by closing interrupt, which a nil interrupt never does. After an interrupt the
 // model may still hold the channel: the caller stops the reply at once, and
 // waits for the model to let go before it returns.
 func (s *Service) readReply(events <-chan ModelEvent, interrupt <-chan struct{}, send func(text string)) modelReply {
@@ -124,7 +124,7 @@ func (s *Service) readReply(events <-chan ModelEvent, interrupt <-chan struct{},
 			}
 		case <-interrupt:
 			// A final event already waiting when the interrupt won still counts,
-			// so a reply that failed as the user cut in stays failed.
+			// so a reply that failed as the user interrupted stays failed.
 			select {
 			case e, open := <-events:
 				if open && isFinal(e) {
@@ -141,7 +141,7 @@ func (s *Service) readReply(events <-chan ModelEvent, interrupt <-chan struct{},
 func isFinal(e ModelEvent) bool { return e.Done || e.Error != "" }
 
 // replyOf says how a reply ended: as the model's final event says, if it sent
-// one; otherwise where the user cut in, if they did; otherwise the model let go
+// one; otherwise where the user interrupted, if they did; otherwise the model let go
 // of it without a final event, which counts as unavailable.
 func replyOf(text string, firstText time.Time, final ModelEvent, interrupted bool) modelReply {
 	r := modelReply{text: text, firstText: firstText, interrupted: interrupted}
@@ -151,7 +151,7 @@ func replyOf(text string, firstText time.Time, final ModelEvent, interrupted boo
 	case final.Error != "":
 		r.failed = &ReplyFailedError{Kind: final.Error}
 	case interrupted:
-		r.unfinished = true // the reply ends where the user cut in, not by failing
+		r.unfinished = true // the reply ends where the user interrupted, not by failing
 	default:
 		r.failed = &ReplyFailedError{Kind: ModelUnavailable}
 	}

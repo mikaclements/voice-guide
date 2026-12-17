@@ -3,7 +3,7 @@
 # model, starts a session, opens its audio connection over WebRTC and says scripted sentences into
 # it, Kokoro's speech at the pace it is spoken (cmd/checkspeak); prints what voice heard, each reply,
 # the time from each sentence's last packet to the reply's first audio packet, and voice's own
-# stage times for each spoken turn. Then it asks once more and cuts in on the reply as it begins,
+# stage times for each spoken turn. Then it asks once more and interrupts the reply as it begins,
 # printing the time from the first packet said over it to the reply's last audio packet, and voice's
 # own time from the interrupt to the reply stopping. Then it starts GREETINGS sessions (10 unless set,
 # 0 for none), each with a line of its own in its context, so its session's layers are read afresh as

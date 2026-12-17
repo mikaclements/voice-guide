@@ -116,12 +116,12 @@ func (c *readyClock) Until(_ context.Context, t time.Time) bool {
 	return true
 }
 
-func TestNoPacketGoesOutOnceTheUserHasCutIn(t *testing.T) {
+func TestNoPacketGoesOutOnceTheUserHasInterrupted(t *testing.T) {
 	clock := &readyClock{}
-	ctx, cutIn := context.WithCancel(t.Context())
+	ctx, interrupt := context.WithCancel(t.Context())
 	tr := &track{clock: &clock.testClock, afterPlay: func(played int) {
 		if played == 2 {
-			cutIn()
+			interrupt()
 		}
 	}}
 	packets := make(chan Packet, 4)
@@ -146,7 +146,7 @@ func (r *recorder) Send(msg []byte) error {
 	return nil
 }
 
-func TestAPieceOnItsWayAsTheUserCutInIsNeitherShownNorSaid(t *testing.T) {
+func TestAPieceOnItsWayAsTheUserInterruptedIsNeitherShownNorSaid(t *testing.T) {
 	conn := &recorder{}
 	run := &turnRun{interrupted: make(chan struct{}), stopSpeaking: func() {}, free: make(chan struct{})}
 	text := make(chan string, 2)

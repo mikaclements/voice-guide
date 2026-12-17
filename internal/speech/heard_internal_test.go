@@ -17,7 +17,7 @@ func playedFrom(phrases ...Phrase) []sent {
 	return packets
 }
 
-func TestHowMuchOfAReplyWasHeardByWhenTheUserCutIn(t *testing.T) {
+func TestHowMuchOfAReplyWasHeardByWhenTheUserInterrupted(t *testing.T) {
 	// "Tell me about your team. What was the hardest call you made?"
 	first := Phrase{Index: 0, Text: "Tell me about your team.", End: 24, Packets: 10}
 	second := Phrase{Index: 1, Text: "What was the hardest call you made?", End: 60, Packets: 35}
@@ -29,10 +29,10 @@ func TestHowMuchOfAReplyWasHeardByWhenTheUserCutIn(t *testing.T) {
 	// packet they last heard went out, which these cases leave out.
 	at := func(i int) time.Time { return packet(i).Add(browserDelay) }
 	for name, c := range map[string]struct {
-		packets   []sent
-		cutIn     time.Time
-		roundTrip time.Duration
-		want      int
+		packets       []sent
+		interruptedAt time.Time
+		roundTrip     time.Duration
+		want          int
 	}{
 		"before the first packet went out": {playedFrom(first, second), at(0).Add(-time.Millisecond), 0, 0},
 		"part way into the first word":     {playedFrom(first, second), at(0), 0, 0},
@@ -52,7 +52,7 @@ func TestHowMuchOfAReplyWasHeardByWhenTheUserCutIn(t *testing.T) {
 		// The 5th of 12 reaches byte 5, inside "à", whose second byte read alone is a no-break space.
 		"inside a character": {playedFrom(Phrase{Index: 0, Text: "Hi there.", End: 9, Packets: 10}, accented), at(14), 0, len("Hi there.")},
 	} {
-		if got := heard(c.packets, c.cutIn, c.roundTrip); got != c.want {
+		if got := heard(c.packets, c.interruptedAt, c.roundTrip); got != c.want {
 			t.Errorf("%s: heard %d bytes, want %d", name, got, c.want)
 		}
 	}

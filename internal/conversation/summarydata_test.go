@@ -221,7 +221,7 @@ func TestAFencedAnswerIsRead(t *testing.T) {
 	}
 }
 
-func TestTheRecordSaysWhatTheScreenShowedAndWhereTheUserCutInInFieldsOfTheirOwn(t *testing.T) {
+func TestTheRecordSaysWhatTheScreenShowedAndWhereTheUserInterruptedInFieldsOfTheirOwn(t *testing.T) {
 	h := newServiceOverFakes(t)
 	h.publish(t, agents.Agent{ID: keeperID, Name: "Lighthouse keeper", Persona: "You answer every call from the sea.", Summary: instruction, SummarySchema: json.RawMessage(recipeSchema)})
 	s, _ := h.start(t, caller, keeperID, uuid.NewV7())

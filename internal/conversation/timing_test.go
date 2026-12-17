@@ -212,7 +212,7 @@ func TestEachStageTakesExactlyTheTimeOfTheWorkInsideIt(t *testing.T) {
 	}{
 		"an answered turn": {"", conversation.ModelEvent{}, whole},
 		"a lost reply":     {"", conversation.ModelEvent{Error: "overloaded"}, whole},
-		// The reply ends where the user cut in, at its first piece.
+		// The reply ends where the user interrupted, at its first piece.
 		"a reply cut mid-stream": {midReply, conversation.ModelEvent{}, []stage{
 			{conversation.StagePrompt, 0, 10 * time.Millisecond},
 			{conversation.StageModelFirstText, 10 * time.Millisecond, 130 * time.Millisecond},
@@ -220,7 +220,7 @@ func TestEachStageTakesExactlyTheTimeOfTheWorkInsideIt(t *testing.T) {
 			{conversation.StageSave, 130 * time.Millisecond, 170 * time.Millisecond},
 		}},
 		// No model runs while the words are saved, so the save stage holds both writes.
-		"a turn cut in on before the model was asked": {beforeTheModel, conversation.ModelEvent{}, []stage{
+		"a turn interrupted before the model was asked": {beforeTheModel, conversation.ModelEvent{}, []stage{
 			{conversation.StagePrompt, 0, 10 * time.Millisecond},
 			{conversation.StageSave, 10 * time.Millisecond, 70 * time.Millisecond},
 		}},

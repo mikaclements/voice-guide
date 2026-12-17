@@ -146,7 +146,7 @@ func TestAGreetingCutShortReachesTheNextPromptAsFarAsItWasHeard(t *testing.T) {
 	asked, _ := h.model.Requests()
 	wantConversation := []conversation.Message{{Role: conversation.RoleUser, Text: conversation.OpeningCue}, {Role: conversation.RoleAgent, Text: "  **Bearing—"}}
 	if p := asked[1].Prompt; !reflect.DeepEqual(p.Conversation, wantConversation) || !strings.HasSuffix(p.NewWords, "\n\nWait.") || p.NewWords == "Wait." {
-		t.Errorf("the next turn was asked with %+v, want the greeting as far as heard, then the note that the user cut in and their words", p)
+		t.Errorf("the next turn was asked with %+v, want the greeting as far as heard, then the note that the user interrupted and their words", p)
 	}
 }
 
