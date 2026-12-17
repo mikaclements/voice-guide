@@ -57,3 +57,44 @@ test("an ask with a schema gets an answer voice's check always takes: the reply,
   const text = events.flatMap((e) => (e.type === "text" ? [e.text] : [])).join("");
   assert.deepEqual(JSON.parse(text), { summary: "Kind.", data: {} });
 });
+
+test("scripted replies come in order, starting over after the last", async () => {
+  const provider = fakeProvider(
+    { reply: "Unused.", replies: ["First one.", "Second."], firstTextMs: 0, charsPerSecond: 100 },
+    async () => {},
+  );
+  const texts: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    let text = "";
+    for await (const e of provider.reply(request, new AbortController().signal))
+      if (e.type === "text") text += e.text;
+    texts.push(text);
+  }
+  assert.deepEqual(texts, ["First one.", "Second.", "First one."]);
+});
+
+test("an ask with a schema and a cancelled reply each leave the script in order", async () => {
+  const provider = fakeProvider(
+    {
+      reply: "Unused.",
+      replies: ["First.", "Second.", "Third."],
+      firstTextMs: 0,
+      charsPerSecond: 100,
+    },
+    async () => {},
+  );
+  const text = async (r: ReplyRequest, signal = new AbortController().signal) => {
+    let out = "";
+    for await (const e of provider.reply(r, signal)) if (e.type === "text") out += e.text;
+    return out;
+  };
+  assert.equal(
+    JSON.parse(await text({ ...request, schema: { type: "object" } })).summary,
+    "Unused.",
+  );
+  assert.equal(await text(request), "First.");
+  const cancelled = new AbortController();
+  cancelled.abort();
+  assert.equal(await text(request, cancelled.signal), "");
+  assert.equal(await text(request), "Third.");
+});

@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { settingsFromEnv } from "./settings.ts";
 
@@ -90,4 +93,31 @@ test("MODEL_EFFORT overrides every model's effort with one thinking turned off t
   // Haiku 5.5 and Sonnet 5.5 refuse thinking turned off above high.
   for (const value of ["xhigh", "max", "lowest", "LOW", " low", "1"])
     assert.throws(() => settingsFromEnv({ ...base, MODEL_EFFORT: value }), /MODEL_EFFORT/);
+});
+
+test("the fake's scripted replies are read from their file and checked at startup", () => {
+  const dir = mkdtempSync(join(tmpdir(), "fake-replies-"));
+  const file = (name: string, text: string) => {
+    writeFileSync(join(dir, name), text);
+    return join(dir, name);
+  };
+  const good = file("good.json", '["One.", "Two."]');
+  assert.deepEqual(settingsFromEnv({ ...base, MODEL_FAKE_REPLIES: good }).fakeReplies, [
+    "One.",
+    "Two.",
+  ]);
+  assert.equal(settingsFromEnv(base).fakeReplies, undefined);
+  for (const bad of [
+    join(dir, "missing.json"),
+    file("not-json.json", "One."),
+    file("empty.json", "[]"),
+    file("blank.json", '["One.", " "]'),
+    file("numbers.json", "[1, 2]"),
+  ]) {
+    assert.throws(
+      () => settingsFromEnv({ ...base, MODEL_FAKE_REPLIES: bad }),
+      /MODEL_FAKE_REPLIES/,
+    );
+  }
+  rmSync(dir, { recursive: true });
 });

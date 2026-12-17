@@ -8,6 +8,16 @@ import { createHash, randomUUID } from "node:crypto";
 import { closeSync, mkdirSync, openSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
+import {
+  checkCarry,
+  loadMemoryFiles,
+  memoryAgentFor,
+  memoryDir,
+  memoryName,
+  Refused,
+  recordConversation,
+  scriptedReplies,
+} from "./memory-test.mts";
 
 export const MODELS = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"];
 export const EFFORTS = ["default", "low"];
@@ -305,9 +315,82 @@ type Session = { id: string; ticket: string; addr: string; log: string };
 // Voice's limit on a turn's words unless set is 4,000 characters; each earlier turn stays under it.
 const FILL_WORDS = 3_900;
 
+const env = process.env as Record<string, string>;
+
+export async function post(
+  addr: string,
+  path: string,
+  bearer: string,
+  body: object,
+): Promise<Response> {
+  const res = await fetch(`http://${addr}${path}`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  }).catch(() => {
+    throw new Failure("voice_unreachable");
+  });
+  if (!res.ok) throw new Failure(`refused_${res.status}`);
+  return res;
+}
+
+// A session on the voice at a port, started as a product's server would; log names its voice's log.
+export async function startSession(port: number, log: string, body: object): Promise<Session> {
+  const addr = `127.0.0.1:${port}`;
+  const res = await post(addr, "/v1/sessions", env.VOICE_DEV_PRODUCT_KEY, body);
+  return { ...(await res.json()), addr, log };
+}
+
+// Ends with the turn's ID and its stream, or fails with the kind voice logged when it ended the
+// reply lost.
+export async function turn(s: Session, words?: string): Promise<{ id: string; body: string }> {
+  const log = `${env.WORK}/${s.log}.log`;
+  const from = statSync(log).size;
+  const request = {
+    request_id: randomUUID(),
+    ...(words === undefined ? { opening: true } : { words }),
+  };
+  const body = await (await post(s.addr, `/v1/sessions/${s.id}/turns`, s.ticket, request)).text();
+  const ended = parseTurn(body);
+  if (ended.event === "done") return { id: ended.turnId as string, body };
+  throw new Failure(failureKind(log, from));
+}
+
+// A turn's stages are written once its reply has reached the caller, so they may land just after.
+export async function stages(turnId: string, opening: boolean): Promise<Call> {
+  const sql = `SELECT json_build_object('prompt', p.duration_ms, 'first', f.duration_ms, 'usage', r.details->'usage')
+    FROM turn_stages r
+    LEFT JOIN turn_stages f ON f.turn_id = r.turn_id AND f.stage = 'model_first_text'
+    LEFT JOIN turn_stages p ON p.turn_id = r.turn_id AND p.stage = 'prompt'
+    WHERE r.turn_id = :'t' AND r.stage = 'model_reply'`;
+  const psql = "compose exec -T postgres psql -qAt -U voice -v".split(" ");
+  psql.push(`t=${turnId}`, "-d", env.DB);
+  for (let i = 0; i < 50; i++) {
+    const out = execFileSync("docker", psql, { input: sql, encoding: "utf8" }).trim();
+    if (out) {
+      const row = JSON.parse(out) as {
+        prompt: number | null;
+        first: number | null;
+        usage: Usage | null;
+      };
+      if (row.prompt === null || row.first === null) throw new Failure("no_first_text");
+      return { opening, promptMs: row.prompt, firstTextMs: row.first, usage: row.usage };
+    }
+    await sleep(100);
+  }
+  throw new Failure("no_stages");
+}
+
+// The voice for each effort and model listens on its own port, counted up from the one filling
+// earlier sessions, in the order speed-test.sh starts them.
+export const voicePort = (setup: Setup) =>
+  Number(env.VOICE_ADDR.split(":")[1]) +
+  1 +
+  EFFORTS.indexOf(setup.effort) * MODELS.length +
+  MODELS.indexOf(setup.model);
+
 // Conversations as a product's server and the user's browser hold them, each turn's numbers then
-// read from the run's database. The voice for each effort and model listens on its own port,
-// counted up from the one filling earlier sessions, in the order speed-test.sh starts them.
+// read from the run's database.
 function liveConverse(o: {
   sizes: Size[];
   turns: string[];
@@ -316,62 +399,9 @@ function liveConverse(o: {
   filler: string;
   budget?: Budget;
 }): Converse {
-  const env = process.env as Record<string, string>;
   const base = Number(env.VOICE_ADDR.split(":")[1]);
   const resume = readFileSync("seed/placeholder-user/resume.md", "utf8");
   const openingBound = new Map<string, number>();
-
-  async function post(addr: string, path: string, bearer: string, body: object): Promise<Response> {
-    const res = await fetch(`http://${addr}${path}`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" },
-      body: JSON.stringify(body),
-    }).catch(() => {
-      throw new Failure("voice_unreachable");
-    });
-    if (!res.ok) throw new Failure(`refused_${res.status}`);
-    return res;
-  }
-
-  // Ends with the turn's ID, or fails with the kind voice logged when it ended the reply lost.
-  async function turn(s: Session, words?: string): Promise<string> {
-    const log = `${env.WORK}/${s.log}.log`;
-    const from = statSync(log).size;
-    const body = {
-      request_id: randomUUID(),
-      ...(words === undefined ? { opening: true } : { words }),
-    };
-    const ended = parseTurn(
-      await (await post(s.addr, `/v1/sessions/${s.id}/turns`, s.ticket, body)).text(),
-    );
-    if (ended.event === "done") return ended.turnId as string;
-    throw new Failure(failureKind(log, from));
-  }
-
-  // A turn's stages are written once its reply has reached the caller, so they may land just after.
-  async function stages(turnId: string, opening: boolean): Promise<Call> {
-    const sql = `SELECT json_build_object('prompt', p.duration_ms, 'first', f.duration_ms, 'usage', r.details->'usage')
-      FROM turn_stages r
-      LEFT JOIN turn_stages f ON f.turn_id = r.turn_id AND f.stage = 'model_first_text'
-      LEFT JOIN turn_stages p ON p.turn_id = r.turn_id AND p.stage = 'prompt'
-      WHERE r.turn_id = :'t' AND r.stage = 'model_reply'`;
-    const psql = "compose exec -T postgres psql -qAt -U voice -v".split(" ");
-    psql.push(`t=${turnId}`, "-d", env.DB);
-    for (let i = 0; i < 50; i++) {
-      const out = execFileSync("docker", psql, { input: sql, encoding: "utf8" }).trim();
-      if (out) {
-        const row = JSON.parse(out) as {
-          prompt: number | null;
-          first: number | null;
-          usage: Usage | null;
-        };
-        if (row.prompt === null || row.first === null) throw new Failure("no_first_text");
-        return { opening, promptMs: row.prompt, firstTextMs: row.first, usage: row.usage };
-      }
-      await sleep(100);
-    }
-    throw new Failure("no_stages");
-  }
 
   return async (setup, user) => {
     const size = o.sizes.find((s) => s.name === setup.size) as Size;
@@ -379,17 +409,14 @@ function liveConverse(o: {
     // Each conversation's context opens with a line of its own, as each user's own context would,
     // so no conversation reads another's from cache; only the agent's layer is shared.
     const context = `Notes for ${user}.\n\n${resume}`;
-    const start = async (port: number, log: string, continues?: string): Promise<Session> => {
-      const body = { agent_id: agent, request_id: randomUUID(), user, continues };
-      const started = { ...body, session_context: [{ name: "resume", content: context }] };
-      const res = await post(
-        `127.0.0.1:${port}`,
-        "/v1/sessions",
-        env.VOICE_DEV_PRODUCT_KEY,
-        started,
-      );
-      return { ...(await res.json()), addr: `127.0.0.1:${port}`, log };
-    };
+    const start = (port: number, log: string, continues?: string) =>
+      startSession(port, log, {
+        agent_id: agent,
+        request_id: randomUUID(),
+        user,
+        continues,
+        session_context: [{ name: "resume", content: context }],
+      });
     let continues: string | undefined;
     if (size.continues) {
       // The earlier session, recorded on the fake model, its turns filling the carry's limit.
@@ -401,9 +428,7 @@ function liveConverse(o: {
       await post(fill.addr, `/v1/sessions/${fill.id}/end`, fill.ticket, {});
       continues = fill.id;
     }
-    const port =
-      base + 1 + EFFORTS.indexOf(setup.effort) * MODELS.length + MODELS.indexOf(setup.model);
-    const s = await start(port, `voice-${setup.effort}-${setup.model}`, continues);
+    const s = await start(voicePort(setup), `voice-${setup.effort}-${setup.model}`, continues);
     // Until a call's usage is known its prompt is bounded by its characters, since in this ASCII
     // text a token holds at least one.
     const chars = agentFor(o.mock, setup, size, o.filler).length + context.length;
@@ -411,7 +436,7 @@ function liveConverse(o: {
     const calls: Call[] = [];
     for (const words of [undefined, ...o.turns]) {
       const call = await budgeted(o.budget, setup.model, bound, () =>
-        turn(s, words).then((id) => stages(id, words === undefined)),
+        turn(s, words).then((t) => stages(t.id, words === undefined)),
       );
       calls.push(call);
       if (call.usage) {
@@ -424,6 +449,9 @@ function liveConverse(o: {
     return calls;
   };
 }
+
+// The memory test's setups are each effort and model; their agent answers about the conversation.
+const MEMORY: Size = { name: "memory", agent_chars: 0, continues: true };
 
 const allSetups = (efforts: string[], models: string[], sizes: Size[]): Setup[] =>
   efforts.flatMap((effort) =>
@@ -444,6 +472,12 @@ async function main() {
       turns: { type: "string" },
       budget: { type: "string" },
       agents: { type: "string" },
+      replies: { type: "string" },
+      "speed-only": { type: "boolean", default: false },
+      "memory-only": { type: "boolean", default: false },
+      "memory-count": { type: "string", default: "1" },
+      conversation: { type: "string" },
+      "questions-file": { type: "string" },
     },
   });
   const data = JSON.parse(readFileSync(".claude/skills/measure/speed-test.json", "utf8"));
@@ -455,7 +489,24 @@ async function main() {
       const size = data.sizes.find((s: Size) => s.name === setup.size);
       writeFileSync(`${f.agents}/${agentId(setup)}.md`, agentFor(mock, setup, size, filler));
     }
+    for (const setup of allSetups(EFFORTS, MODELS, [MEMORY])) {
+      writeFileSync(`${f.agents}/${agentId(setup)}.md`, memoryAgentFor(mock, setup));
+    }
     return;
+  }
+  // The two files the memory test reads; another conversation is another pair of files.
+  const dir = memoryDir(process.env);
+  const memoryFiles = () => {
+    const files = loadMemoryFiles(
+      f.conversation ?? `${dir}/conversation.json`,
+      f["questions-file"] ?? `${dir}/questions.json`,
+    );
+    checkCarry(files.conversation, data.carried_chars);
+    return files;
+  };
+  if (f.replies) {
+    // speed-test.sh starts the recording's fake model service on these, before the run.
+    return writeFileSync(f.replies, JSON.stringify(scriptedReplies(memoryFiles().conversation)));
   }
   const provider = process.env.MODEL_PROVIDER ?? "claude-subscription";
   const budget = f.budget === undefined ? undefined : new Budget(Number(f.budget));
@@ -476,6 +527,13 @@ async function main() {
   const turns: string[] = data.turns.slice(0, f.turns === undefined ? undefined : Number(f.turns));
   const models = f.quick ? MODELS.slice(0, 1) : MODELS;
   const setups = allSetups(f.effort ? [f.effort] : EFFORTS, models, sizes);
+  const memoryCount = Number(f["memory-count"]);
+  if (!(Number.isInteger(memoryCount) && memoryCount >= 1))
+    throw new Error(`--memory-count must be a whole number from 1, got ${f["memory-count"]}`);
+  const memorySetups = f["speed-only"]
+    ? []
+    : allSetups(f.effort ? [f.effort] : EFFORTS, models, [MEMORY]);
+  const files = memorySetups.length ? memoryFiles() : undefined;
 
   const now = new Date();
   const meta: Meta = {
@@ -493,20 +551,41 @@ async function main() {
     count,
     turns: turns.length,
   };
-  const path = createResultsFile(
-    "docs/measurements",
-    now.toISOString().replace(/[-:]/g, "").slice(0, 15),
-  );
-  const write = (done: Conversation[], stopped?: string) =>
-    writeFileSync(path, renderResults(meta, setups, done, stopped, budget));
-  write([]);
-  await runSpeedTest(
-    setups,
-    count,
-    liveConverse({ sizes, turns, carried: data.carried_chars, mock, filler, budget }),
-    write,
-  );
-  console.log(`${readFileSync(path, "utf8")}\nwritten to ${path}`);
+  if (!f["memory-only"]) {
+    const path = createResultsFile(
+      "docs/measurements",
+      now.toISOString().replace(/[-:]/g, "").slice(0, 15),
+    );
+    const write = (done: Conversation[], stopped?: string) =>
+      writeFileSync(path, renderResults(meta, setups, done, stopped, budget));
+    write([]);
+    await runSpeedTest(
+      setups,
+      count,
+      liveConverse({ sizes, turns, carried: data.carried_chars, mock, filler, budget }),
+      write,
+    );
+    console.log(`${readFileSync(path, "utf8")}\nwritten to ${path}`);
+  }
+  // The recording's voice listens on the port after the last setup's.
+  const recordPort = voicePort({ model: MODELS[2], effort: EFFORTS[1], size: "" }) + 1;
+  const run = randomUUID().slice(0, 8);
+  for (let index = 0; index < memoryCount; index++) {
+    for (const setup of memorySetups) {
+      const user = `memory-test-${run}-${memoryName(setup).replaceAll(" ", "-")}-${index}`;
+      const { conversation } = files as NonNullable<typeof files>;
+      await recordConversation(recordPort, setup, user, conversation);
+      console.log(`${memoryName(setup)} #${index + 1}: conversation recorded`);
+    }
+  }
 }
 
-if (import.meta.main) await main();
+if (import.meta.main) {
+  await main().catch((e) => {
+    if (!(e instanceof Refused)) throw e;
+    console.error(
+      `the memory test won't run: ${e.message}; --speed-only runs the speed test alone`,
+    );
+    process.exit(1);
+  });
+}

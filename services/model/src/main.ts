@@ -34,6 +34,7 @@ function providerFor(s: Settings): Provider {
     case "fake":
       return fakeProvider({
         reply: "That makes sense. What did you try first, and why that?",
+        replies: s.fakeReplies,
         firstTextMs: s.fakeFirstTextMs,
         charsPerSecond: s.fakeCharsPerSecond,
       });

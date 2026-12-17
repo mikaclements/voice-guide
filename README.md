@@ -547,6 +547,7 @@ These settings take effect only with `scripts/run.sh`, which passes `.env` on to
 | `MODEL_SESSION_PROCESS_IDLE_MS` | 300,000 | With `MODEL_PROVIDER=claude-subscription`, how long an unused session process is kept, 1,000 to 3,600,000 |
 | `MODEL_FAKE_FIRST_TEXT_MS` | 800 | With `MODEL_PROVIDER=fake`, the wait before a reply's first text, 0 to 60,000 |
 | `MODEL_FAKE_CHARS_PER_SECOND` | 200 | With `MODEL_PROVIDER=fake`, how fast a reply's text arrives, 1 to 100,000 |
+| `MODEL_FAKE_REPLIES` | none | With `MODEL_PROVIDER=fake`, a JSON file holding a list of replies, each reply taking the next in order and starting over after the last; unset, every reply is the same |
 
 The agent itself is tuned in its file, `agents/mock-interviewer.md`. A settings block comes first:
 - `id`, `name` and `description`: which agent it is; a product's server names it by `id` when it starts a session;
