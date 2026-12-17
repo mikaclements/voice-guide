@@ -6,15 +6,11 @@ import (
 )
 
 // play sends each packet on the audio track in real time, one every
-// PacketDuration, counted from the first: sent faster, packets would pile up
-// in the browser and the reply would end before it was heard. Once ctx ends,
-// as when the user cuts in, or a packet won't go, it stops playing and reads
-// the rest, so text-to-speech can finish. It records each packet it sent, and
-// tells onAir when each went out and when it stopped sending. due is when the
-// reply before's next packet would have gone out, zero before any: the pause
-// since then is a silence like any other, so the audio keeps to real time
-// between replies too; uncounted, the browser took the next reply as arriving
-// seconds late and now and then held its first sound back for about a second.
+// PacketDuration: sent faster, packets would pile up in the browser. Once ctx
+// ends or a packet won't go, it stops playing and reads the rest, so
+// text-to-speech can finish. due is when the reply before's next packet would
+// have gone out, zero before any: the pause since then counts as silence, or
+// the browser takes the next reply as late and holds its first sound back.
 func play(ctx context.Context, conn Connection, speech <-chan Packet, clock clock, due time.Time, onAir func(at time.Time, playing bool)) played {
 	var p played
 	defer func() {
@@ -64,10 +60,8 @@ func play(ctx context.Context, conn Connection, speech <-chan Packet, clock cloc
 	return p
 }
 
-// played is what playing a reply came to: when its first packet went out,
-// when the text of that packet's phrase was complete, every packet sent, when
-// playing stopped early, if it did, and the failure that ended the speech, if
-// any.
+// played is what playing a reply came to; phraseReady is when the text of its
+// first packet's phrase was complete.
 type played struct {
 	first, phraseReady time.Time
 	sent               []sent

@@ -112,8 +112,7 @@ func (s *Service) ending(request string, turn conversation.Turn, err error, star
 	return refused
 }
 
-// tell sends the browser a message. It fails only once the connection is
-// ending, when no one is left to tell.
+// tell sends the browser a message, failing only once the connection ends.
 func (s *Service) tell(conn Connection, m out) {
 	if b, err := json.Marshal(m); err == nil {
 		_ = conn.Send(b)

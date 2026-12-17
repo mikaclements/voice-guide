@@ -38,11 +38,7 @@ func recording(t *testing.T) [][]float32 {
 // onnxruntime in Python over the same frames, its state carried from frame to
 // frame. That is the bare model on 512 samples, as govad takes them; Silero's
 // own wrapper also puts the previous frame's last 64 samples before each
-// frame, which govad can't take. Against the wrapper on this recording govad
-// differs by at most 0.697 and 0.051 on average, and 5 of 166 frames fall on
-// the other side of 0.5, all at the edges of speech. That is acceptable: an
-// edge frame is 32 ms, against a 0.2 s pause, 0.3 s of audio kept from before
-// speech starts, and the end-of-turn check deciding when a turn ends.
+// frame, which govad can't take.
 func original(t *testing.T) []float64 {
 	t.Helper()
 	b, err := os.ReadFile("testdata/weekly-releases-silero-v5.txt")
@@ -61,9 +57,7 @@ func original(t *testing.T) []float64 {
 }
 
 // closeEnough is how far each frame's probability may be from the original's:
-// a hundredth, far under the gap between speech and silence a threshold of
-// 0.5 tells apart. On this recording the two differ by at most 0.000001, the
-// precision the original's values are written to.
+// a hundredth, far under the gap a threshold of 0.5 tells apart.
 const closeEnough = 0.01
 
 func TestSpeechIsJudgedAsSileroVADsOwnModelJudgesIt(t *testing.T) {

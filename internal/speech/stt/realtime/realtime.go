@@ -27,17 +27,14 @@ import (
 )
 
 const (
-	// DefaultConnect bounds opening the connection and its session unless set otherwise. The
-	// local service answers in milliseconds and a cloud one in a few hundred; 2 s, a round guess
-	// to measure when a cloud service is tried, keeps a user from waiting long on one not there.
+	// DefaultConnect bounds opening the connection and its session unless set otherwise, so a user
+	// doesn't wait long on a service not there. A round guess.
 	DefaultConnect = 2 * time.Second
 	// writeDeadline bounds sending one event, which only waits when the service has stopped
 	// reading; a second, a round guess, means it is stuck.
 	writeDeadline = time.Second
 	// DefaultFinalText bounds the wait for an utterance's final text once it has ended, unless set
-	// otherwise. It came 116 to 258 ms after the audio's end over every
-	// .claude/skills/measure/check-stt.sh run on an M3 Pro, so 2 s, about eight times the slowest, is reached only by a stuck service;
-	// measured again with spoken turns.
+	// otherwise: about eight times the slowest measured, so reached only by a stuck service.
 	DefaultFinalText = 2 * time.Second
 	// textsAhead bounds the texts waiting to be taken: several seconds of speech, as rough text
 	// grows about twice a second; the bound only stops a stalled reader from filling memory.
@@ -125,8 +122,7 @@ type stream struct {
 }
 
 // goneKept is how many forgotten items are remembered. Their late events follow within a
-// recognition pass or two, so a handful covers them; the bound keeps a long session from
-// growing the list.
+// recognition pass or two, so a handful covers them.
 const goneKept = 16
 
 func (st *stream) run(ctx context.Context, audio <-chan speech.UtteranceAudio) {

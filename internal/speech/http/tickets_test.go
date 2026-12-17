@@ -53,9 +53,8 @@ func TestATicketConnectsItsSessionsAudioAgainAndAgain(t *testing.T) {
 	}
 }
 
-// This documents what a ticket meets once its session has ended, by its end
-// or by the idle sweep: the refusal is speech's, as for any caller, so the
-// ticket changes nothing here.
+// Once a ticket's session has ended, the refusal is speech's, as for any
+// caller.
 func TestAnEndedSessionsTicketGetsNoAudio(t *testing.T) {
 	ends := map[string]func(f fixture) error{
 		"ended": func(f fixture) error {
@@ -83,8 +82,7 @@ func TestAnEndedSessionsTicketGetsNoAudio(t *testing.T) {
 }
 
 // A ticket two seconds past its lifetime passes the router's check, which
-// allows for clocks apart; speech, by its own clock, answers it as the router
-// does past that, rather than opening a connection that would end at once.
+// allows for clocks apart; speech, by its own clock, answers it expired.
 func TestAnOfferWithATicketJustPastItsLifetimeIsAnsweredExpired(t *testing.T) {
 	f := newFixture(t, 10)
 	ticket := f.ticketFrom(t, f.audio[0], now.Add(-4*time.Hour-2*time.Second))

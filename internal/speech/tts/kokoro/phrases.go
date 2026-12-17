@@ -7,22 +7,17 @@ import (
 )
 
 // minWords is the fewest words a phrase holds, unless the reply ends sooner or an early phrase
-// is a whole sentence. Kokoro speaks each phrase with its own rise and fall and a pause after it,
-// so "So," or "For example:" alone would break its sentence in two; and Kokoro's time to first
-// audio is mostly fixed (measured on an M3 Pro: 1 word 0.48s, 4 words 0.58s, 8 words 0.75s in the
-// container), so a shorter phrase starts little sooner. A short early sentence ("Got it.") is
-// the exception: a speaker pauses after it anyway, and it plays while the model writes on.
+// is a whole sentence. Kokoro speaks each phrase with its own rise and fall, so "So," alone would
+// break its sentence in two, and its time to first audio measured mostly fixed.
 const minWords = 4
 
 // titles stand before a name, so their period ends no sentence ("Dr. Lee").
 var titles = map[string]bool{"mr": true, "mrs": true, "ms": true, "dr": true, "prof": true, "st": true}
 
 // phrases cuts a reply's text into phrases as it streams. Until minWords words have been cut, an
-// early phrase ends at the first sentence end, however short, as long as it holds a letter, or at
-// the first other natural break (a comma, semicolon, colon or dash) once it holds minWords words,
-// so speech starts soon, and the phrase after a short first sentence is ready before that sentence
-// has played; later phrases are whole sentences, which Kokoro makes while the phrase before plays.
-// No phrase is cut inside a clause.
+// early phrase ends at the first sentence end holding a letter, or at the first comma, semicolon,
+// colon or dash once it holds minWords words; later phrases are whole sentences. No phrase is cut
+// inside a clause.
 type phrases struct {
 	pending string // the reply's text not yet in a phrase
 	before  int    // the bytes of the reply before pending

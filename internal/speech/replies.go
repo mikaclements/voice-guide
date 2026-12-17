@@ -10,15 +10,12 @@ import (
 )
 
 // waitingTurns bounds the turns waiting behind the one being taken on a
-// connection; more are refused as busy. A person can't type faster than an
-// interrupted turn is saved, about 15 ms measured, so more than a couple
-// waiting means a script or a stuck key: a round guess.
+// connection; more are refused as busy. A round guess.
 const waitingTurns = 2
 
-// replies takes one connection's turns, typed and spoken, in order, and keeps
-// what the agent's replies have sounded like to the user. A turn begins under
-// its lock on the goroutine that read it, the data channel's or the
-// microphone's, so a spoken turn has begun by the time it is handed over.
+// replies takes one connection's turns, typed and spoken, in order. A turn
+// begins under its lock on the goroutine that read it, so a spoken turn has
+// begun by the time it is handed over.
 type replies struct {
 	s       *Service
 	conn    Connection
@@ -51,8 +48,7 @@ func (r *replies) begin(ctx context.Context, m turnIn, received time.Time, said 
 	before := r.last
 	wait := before != nil && !before.released()
 	// The same request again while its turn is answered is the page
-	// retrying, not the user cutting in on their own turn: it waits,
-	// and conversation says whether it was taken. One retry waits at
+	// retrying, not the user cutting in: it waits. One retry waits at
 	// a time, so retries can't take the places the user's turns need.
 	retry := wait && before.request == m.RequestID
 	// An opening is only ever the session's first turn, so one sent while another is taken is

@@ -57,8 +57,7 @@ func (a *asking) Finished(ctx context.Context, audio []int16) (bool, error) {
 }
 
 // hearingHarness is one connection's spoken turns over a scripted detector, with speech-to-text
-// and the end-of-turn check the test plays, the agent's reply the test sets, the page's messages
-// recorded, and the turns taken.
+// and the end-of-turn check the test plays, and the page's messages and turns taken recorded.
 type hearingHarness struct {
 	st      *spokenTurns
 	stt     *transcribing
@@ -398,8 +397,7 @@ func TestStoppingClosesTheStreamAndWaitsForTheCheckInFlight(t *testing.T) {
 		h.stop()
 		close(stopped)
 	}()
-	// Far longer than stopping takes when it doesn't wait (microseconds), short enough to keep the
-	// test quick.
+	// Far longer than stopping takes when it doesn't wait.
 	select {
 	case <-stopped:
 		t.Fatal("stopped while the check was still running")

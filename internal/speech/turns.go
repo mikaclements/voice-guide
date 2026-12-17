@@ -14,16 +14,13 @@ import (
 	"github.com/mikaclements/voice-guide/internal/conversation"
 )
 
-// textAhead bounds the reply's text taken but not yet spoken. A reply comes a
-// few words at a time, so a long one is a few hundred pieces, and
-// text-to-speech reads them as they come: the text never waits on the audio.
+// textAhead bounds the reply's text taken but not yet spoken: a long reply is a
+// few hundred pieces, so the text never waits on the audio.
 const textAhead = 1024
 
 // serve takes the turns the browser types on its data channel and those the
 // user speaks into its microphone, in order, until the connection ends; then it
-// cancels the turn in flight, waits for it to be saved, and lets the
-// connection go. A turn that arrives while the agent answers or speaks
-// interrupts it: the user cut in.
+// cancels the turn in flight, waits for it to be saved, and lets the connection go.
 func (s *Service) serve(c access.Caller, session uuid.UUID, voice voiceSettings, id uuid.UUID, conn Connection, hangup <-chan struct{}, served chan<- struct{}) {
 	defer s.watchers.Done()
 	defer close(served) // after the turns are saved and the connection let go, below
@@ -33,8 +30,6 @@ func (s *Service) serve(c access.Caller, session uuid.UUID, voice voiceSettings,
 	defer turns.Wait()
 	defer cancel()
 	r := &replies{s: s, conn: conn, caller: c, session: session, voice: voice, turns: &turns, waiting: make(chan struct{}, waitingTurns), active: make(chan struct{}, 1)}
-	// The microphone is listened to for as long as the connection lasts, and the session is marked
-	// active as the user speaks.
 	turns.Go(func() { s.listen(ctx, conn, session, r) })
 	turns.Go(func() { s.keepActive(ctx, c, session, r.active) })
 	// A connection opened with a ticket can't outlive it, so a stolen ticket's
@@ -47,8 +42,7 @@ func (s *Service) serve(c access.Caller, session uuid.UUID, voice voiceSettings,
 		}
 	})
 	// The audio stops when the ticket expires, so the reply reaching the user is cut there too,
-	// and the turns stop before the connection closes, which can take a while: none may be taken
-	// meanwhile, typed or spoken.
+	// and no turn is taken while the connection takes a while to close.
 	expire := func() {
 		expired = nil
 		r.interruptLast(s.clock.Now())
@@ -60,9 +54,8 @@ func (s *Service) serve(c access.Caller, session uuid.UUID, voice voiceSettings,
 		case <-conn.Done():
 			return
 		case <-hangup:
-			// The caller ends this connection, as the page does when it ends the session: the
-			// reply reaching the user is cut where they stopped hearing it, as an interrupt is,
-			// rather than saved whole or lost as when a connection drops.
+			// The reply reaching the user is cut where they stopped hearing it, rather than
+			// saved whole or lost as when a connection drops.
 			r.interruptLast(s.clock.Now())
 			conn.Close(Ended)
 		case <-expired:
@@ -102,11 +95,9 @@ func (s *Service) serve(c access.Caller, session uuid.UUID, voice voiceSettings,
 // and to text-to-speech, whose audio is played as it is made, until the
 // reply ends or the user cuts in. It releases run for the next turn once the
 // turn is saved, as far as it was heard, and its last message has gone.
-// said is the turn as speech heard it, when the user spoke it; what is played
-// is noted in r.aired. A spoken turn stays in flight until its reply reaches the
-// user, or stops with none; if the user talks on before then, it is taken back
-// and ends without another word to the page, and the words they go on to say
-// are taken with its words as one turn, in its place.
+// said is the turn as speech heard it, when the user spoke it. A spoken turn
+// stays in flight until its reply reaches the user; if the user talks on before
+// then, it is taken back, and their words are taken with its words as one turn.
 func (r *replies) runTurn(ctx, speaking context.Context, m turnIn, received time.Time, run *turnRun, said *heardTurn) {
 	s := r.s
 	request := m.RequestID.String()
@@ -212,9 +203,8 @@ func (r *replies) runTurn(ctx, speaking context.Context, m turnIn, received time
 		s.log.Warn("speak a reply", "session", r.session, "err", audio.err)
 	}
 	from, stages := stagesAt(received, firstText, audio, said)
-	// Saved, not turn: the same turn's ID, workspace and user, and what a cut
-	// changed, though the write reads only the stages. A turn whose save failed
-	// is the zero turn: there is no row for stages to belong to.
+	// Saved, not turn, holds what a cut changed. A turn whose save failed is the
+	// zero turn: there is no row for stages to belong to.
 	if saved.ID != uuid.Nil() {
 		if err := s.conversation.RecordTiming(ctx, s.withSpeechStages(saved, from, stages)); err != nil {
 			s.log.Warn("record a turn's stage times", "err", err)
@@ -223,18 +213,14 @@ func (r *replies) runTurn(ctx, speaking context.Context, m turnIn, received time
 	s.logStages(saved, from, stages, said)
 }
 
-// noticeLag is how long after speech begins it may be noticed: once the
-// microphone packet holding the end of the frame it begins in has arrived, a
-// frame and a packet later, the browser's packets being 20 ms as Chrome sends
-// them.
+// noticeLag is how long after speech begins it may be noticed: a frame and a
+// microphone packet later, the browser's packets being 20 ms as Chrome sends them.
 const noticeLag = DetectionFrame*time.Second/ListenRate + 20*time.Millisecond
 
 // reached waits until the turn's reply has begun to reach the user, or has
-// stopped with none, and says whether it did before the user talked on. The
-// reply reaches them once its first packet is heard, by the same estimate as
-// the part of a reply heard; the turn waits a notice lag longer, so speech
-// begun before then has been noticed. It waits no later than settleBy, the
-// turn's own deadline for it.
+// stopped with none, and says whether it did before the user talked on. It waits
+// a notice lag past the first packet heard, so speech begun before then has been
+// noticed, and no later than settleBy.
 func (s *Service) reached(speaking context.Context, conn Connection, run *turnRun, stopped <-chan struct{}, settleBy time.Time) bool {
 	ctx, cancel := context.WithDeadline(speaking, settleBy)
 	defer cancel()

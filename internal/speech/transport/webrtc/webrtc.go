@@ -1,7 +1,5 @@
 // Package webrtc sets up audio connections with browsers using Pion: speech's
-// WebRTC transport. Each connection carries an Opus track for the agent's
-// audio, the browser's microphone track when it sends one, and the data
-// channel the browser opens.
+// WebRTC transport.
 package webrtc
 
 import (
@@ -38,23 +36,18 @@ type Addresses struct {
 	// private and loopback ones.
 	IPs []net.IP
 	// Port is one UDP port every connection shares, on each of those
-	// addresses, so a firewall or a container publishes one port; ICE's
-	// credentials tell the connections apart. 0 gives each connection ports
-	// of its own, whichever the system hands out.
+	// addresses; ICE's credentials tell the connections apart. 0 gives each
+	// connection ports of its own.
 	Port int
 	// Announce are written into answers in place of this machine's own
-	// addresses: each in place of every address of its family, as for a
-	// container whose port is published, or a server behind a one-to-one NAT.
-	// None keeps the machine's own.
+	// addresses, each in place of every address of its family. None keeps the
+	// machine's own.
 	Announce []net.IP
 }
 
-// New returns a transport that listens for browsers where at says, takes
-// messages of up to maxMessage bytes on their data channels, and logs what it
-// learns of each microphone track to log. It refuses an address no interface
-// has: nothing would listen there, so every connection would be answered and
-// then die at the ICE timeout; and a port it can't take, which nothing else
-// would tell the browser. Close lets go of the port.
+// New returns a transport that listens for browsers where at says and takes
+// messages of up to maxMessage bytes on their data channels. It refuses an
+// address no interface has and a port it can't take. Close lets go of the port.
 func New(at Addresses, maxMessage int, log *slog.Logger) (*Transport, error) {
 	if len(at.IPs) > 0 {
 		own, err := net.InterfaceAddrs()
@@ -73,8 +66,7 @@ func New(at Addresses, maxMessage int, log *slog.Logger) (*Transport, error) {
 	if err := media.RegisterCodec(webrtc.RTPCodecParameters{RTPCodecCapability: opus, PayloadType: 111}, webrtc.RTPCodecTypeAudio); err != nil {
 		return nil, fmt.Errorf("register Opus: %w", err)
 	}
-	// Pion's defaults, which its own peer connections use: reports on what was
-	// sent and received, which the browser's audio statistics rely on.
+	// Pion's defaults: reports the browser's audio statistics rely on.
 	interceptors := &interceptor.Registry{}
 	if err := webrtc.RegisterDefaultInterceptors(media, interceptors); err != nil {
 		return nil, fmt.Errorf("register interceptors: %w", err)
@@ -121,8 +113,7 @@ func (t *Transport) Close() {
 }
 
 // listenOn says which of this machine's addresses take audio: the ones named,
-// or by default the private and loopback ones, so a laptop's public IPv6
-// address doesn't open audio ports to the internet; a server names its own.
+// or by default the private and loopback ones, so no public address opens.
 func listenOn(ips []net.IP) func(net.IP) bool {
 	if len(ips) == 0 {
 		return func(ip net.IP) bool { return ip.IsPrivate() || ip.IsLoopback() }
@@ -136,8 +127,7 @@ func listenOn(ips []net.IP) func(net.IP) bool {
 var opus = webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeOpus, ClockRate: 48000, Channels: 2, SDPFmtpLine: "minptime=10;useinbandfec=1"}
 
 // Answer answers the offer once this machine's addresses are gathered, since
-// the answer carries them all: with no relay or address-discovery server to
-// ask, that takes no network round trip.
+// the answer carries them all.
 func (t *Transport) Answer(ctx context.Context, offer string) (speech.Connection, string, error) {
 	desc := webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: offer}
 	parsed, err := desc.Unmarshal()
@@ -200,17 +190,12 @@ type connection struct {
 	listening bool                // a microphone track is being read
 }
 
-// messagesAhead bounds the browser's messages read but not yet taken. A
-// browser sends one message a turn, so 16 is room to spare; a browser that
-// sends faster than speech reads waits, as its own data channel buffers.
+// messagesAhead bounds the browser's messages read but not yet taken: a
+// browser sends one a turn, so 16 is room to spare.
 const messagesAhead = 16
 
-// errEnded reports a message or a packet for a connection that has ended or
-// is ending.
 var errEnded = errors.New("the audio connection has ended")
 
-// errNoChannel reports a message for a browser that hasn't opened its data
-// channel yet.
 var errNoChannel = errors.New("the browser hasn't opened a data channel")
 
 // closingMessage tells the browser on its data channel why the server ends
@@ -220,10 +205,8 @@ type closingMessage struct {
 	Reason speech.CloseReason `json:"reason"`
 }
 
-// ackWait bounds the wait for the browser to acknowledge the closing message,
-// so the close doesn't lose it. A browser acknowledges within a round trip,
-// milliseconds nearby and well under half a second across the world, so a
-// second only passes when the browser has gone quiet.
+// ackWait bounds the wait for the browser to acknowledge the closing message:
+// a round trip is well under half a second across the world.
 const ackWait = time.Second
 
 func (c *connection) answer(ctx context.Context, offer webrtc.SessionDescription) (string, error) {
@@ -318,9 +301,7 @@ func (c *connection) run() {
 
 // tell sends the browser why the connection ends, if it opened a data
 // channel, and waits for the browser to acknowledge it, so closing doesn't
-// drop it. A connection closed before the server's side of the channel has
-// opened, within moments of connecting, can't say why: the browser sees an
-// ordinary close.
+// drop it. Before the channel has opened, the browser sees an ordinary close.
 func (c *connection) tell(why speech.CloseReason) {
 	c.mu.Lock()
 	dc := c.channel
@@ -356,8 +337,7 @@ func (c *connection) stop() {
 	close(c.stopping)
 }
 
-// listen hears the browser's microphone track until it ends, as it does
-// when the connection closes.
+// listen hears the browser's microphone track until it ends.
 func (c *connection) listen(track *webrtc.TrackRemote) {
 	mic, err := newMicrophone(c.audio, c.log)
 	if err != nil {

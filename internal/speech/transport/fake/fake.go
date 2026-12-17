@@ -15,22 +15,18 @@ import (
 // BadOffer is an offer the fake can't answer.
 const BadOffer = "bad offer"
 
-// held bounds the messages a fake connection keeps each way, far more than a
-// test or a load test sends before reading them.
+// held bounds the messages a fake connection keeps each way: more than any test sends.
 const held = 1024
 
-// errEnded reports a message or a packet for a connection that has ended.
 var errEnded = errors.New("the audio connection has ended")
 
 // Transport answers every offer but BadOffer. It is safe for concurrent use.
 type Transport struct {
 	// Hold, when set while no Answer is under way, keeps each answer after it
-	// waiting until it is closed or the answer's context ends, as a slow
-	// network does.
+	// waiting until it is closed or the answer's context ends.
 	Hold chan struct{}
 	// HoldClose, when set before a connection is answered, keeps each Close
-	// of it waiting until it is closed, as a real connection waits for the
-	// browser to take its closing message.
+	// of it waiting until it is closed.
 	HoldClose chan struct{}
 
 	held     chan struct{}
@@ -123,9 +119,7 @@ func (t *Transport) EndAll() {
 	}
 }
 
-// Connection is one connection, with the browser's side for tests: Say sends
-// as the browser, Microphone sends its microphone's audio, Sent yields what
-// reached it, and Played lists the agent's audio.
+// Connection is one connection, with the browser's side for tests.
 type Connection struct {
 	mu       sync.Mutex
 	why      speech.CloseReason
@@ -205,9 +199,8 @@ func (c *Connection) Listen() <-chan speech.UserAudio { return c.audio }
 // Say sends msg to the server as the browser does on its data channel.
 func (c *Connection) Say(msg string) { c.messages <- []byte(msg) }
 
-// Microphone sends a to the server as the browser's microphone track does,
-// with what was missing before it. It waits while the server is behind by
-// more than a test sends before reading.
+// Microphone sends a to the server as the browser's microphone track does.
+// It waits while the server is behind.
 func (c *Connection) Microphone(a speech.UserAudio) { c.audio <- a }
 
 // Sent yields, in order, each message the server sent the browser.

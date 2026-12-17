@@ -8,9 +8,7 @@ import (
 	"uuid"
 )
 
-// turnRun is one turn being taken: its request, the turn it retries, if it
-// does, what interrupting it closes and cancels, and when the next turn may
-// start.
+// turnRun is one turn being taken, and when the next turn may start.
 type turnRun struct {
 	request       uuid.UUID
 	retrying      *turnRun
@@ -34,12 +32,10 @@ type turnRun struct {
 	talked, settled, unremoved bool
 }
 
-// stopForTalkOn stops the reply as the user talks on after their spoken turn was
-// taken, having begun to speak at began, before they could hear any of it:
-// unless its first packet had been heard by then, by the same estimate as the
-// part of a reply heard, the turn has been settled or let the next start, or
-// the user cut in otherwise. tell tells the page, before any more of the
-// reply's text can reach it. It says whether it stopped the reply.
+// stopForTalkOn stops the reply as the user talks on, having begun to speak at
+// began, before they could hear any of it, unless the turn has been settled,
+// released or cut in on. tell tells the page, before any more of the reply's
+// text can reach it. It says whether it stopped the reply.
 func (r *turnRun) stopForTalkOn(began time.Time, roundTrip time.Duration, tell func()) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()

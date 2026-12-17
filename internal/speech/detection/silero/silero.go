@@ -11,8 +11,7 @@ import (
 )
 
 // Detection judges speech with the model's weights, loaded once and shared by
-// every audio connection's detector: 1.2 MB, which a connection each would
-// multiply.
+// every audio connection's detector.
 type Detection struct {
 	model govad.VAD
 }

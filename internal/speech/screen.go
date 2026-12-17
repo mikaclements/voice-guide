@@ -8,10 +8,9 @@ import (
 )
 
 // screenWaiting holds what the page's screen shows, sent on its own on one connection's data
-// channel, until a turn taken on that connection is saved with it: the newest block of each name,
-// and the number of the last screen message whose blocks it holds. The data channel's reader adds
-// to it while a turn's goroutine reads it; a connection's turns run one at a time, so a block a
-// turn is carrying still counts against the limit, and a turn not saved leaves it for the next.
+// channel, until a turn taken on that connection is saved with it. The data channel's reader adds
+// to it while a turn's goroutine reads it; a block a turn is carrying still counts against the
+// limit, and a turn not saved leaves it for the next.
 type screenWaiting struct {
 	mu     sync.Mutex
 	blocks []conversation.ScreenInputBlock
@@ -67,8 +66,7 @@ func withNewer(older, newer []conversation.ScreenInputBlock) []conversation.Scre
 }
 
 // screenChanged keeps the blocks of a screen message for the next turn taken on the connection,
-// or refuses them, so the page can tell the product; nothing of a message refused waits. Either
-// way the user is at work on the screen, so the session is marked active as for their speech.
+// or refuses them; either way the session is marked active, as for the user's speech.
 func (r *replies) screenChanged(m turnIn) {
 	r.userActive()
 	blocks := make([]conversation.ScreenInputBlock, 0, len(m.ScreenInput))

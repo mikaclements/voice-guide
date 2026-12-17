@@ -29,8 +29,7 @@ func TestAudioListensOnPrivateAddressesUnlessOthersAreNamed(t *testing.T) {
 }
 
 func TestAnOpusPacketsModeIsReadFromItsConfigurationNumber(t *testing.T) {
-	// The configuration number is the first byte's top five bits; the rest
-	// say stereo and how many frames, so they're set here to show they don't count.
+	// The low three bits are set here to show they don't count.
 	for config, want := range map[byte]string{0: "silk", 11: "silk", 12: "hybrid", 15: "hybrid", 16: "celt", 31: "celt"} {
 		if got := mode(config<<3 | 0b111); got != want {
 			t.Errorf("mode of configuration %d = %s, want %s", config, got, want)

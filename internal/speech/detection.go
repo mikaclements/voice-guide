@@ -4,12 +4,10 @@ package speech
 // ListenRate, 32 ms, the frame Silero's model takes at 16 kHz.
 const DetectionFrame = 512
 
-// SpeechDetection judges how likely the user's audio holds speech: the swap
-// point for noticing speech.
+// SpeechDetection judges how likely the user's audio holds speech.
 type SpeechDetection interface {
-	// Detector starts judging one audio connection's audio. A detector
-	// judges each frame in the light of the frames before, so each
-	// connection has its own.
+	// Detector starts judging one connection's audio; each has its own, since
+	// a detector judges each frame in the light of the frames before.
 	Detector() Detector
 }
 

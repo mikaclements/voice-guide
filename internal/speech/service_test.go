@@ -23,9 +23,8 @@ var (
 	keeperID  = uuid.MustParse("01a1de8a-0000-7000-8000-0000000000b1")
 	// openerID is an agent that speaks first in its sessions.
 	openerID = uuid.MustParse("01a1de8a-0000-7000-8000-0000000000b2")
-	// expires is when the callers' tickets expire, as every caller on speech's
-	// routes holds one: an hour after the tests start, by the system clock the
-	// service reads unless a test sets one, so no test outlasts it.
+	// expires is when the callers' tickets expire: an hour after the tests
+	// start, so no test outlasts it.
 	expires = time.Now().Add(time.Hour)
 	caller  = access.Caller{Workspace: workspace, User: user, Expires: expires}
 	// product is the workspace's product's server, calling with its key.

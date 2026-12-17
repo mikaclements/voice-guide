@@ -73,8 +73,7 @@ func newFixture(t *testing.T, max int) fixture {
 }
 
 // closeService closes the service, failing within 5s rather than hanging when
-// Close waits for a connection nothing ended: the fake ends one in
-// microseconds.
+// Close waits for a connection nothing ended.
 func closeService(t *testing.T, svc *speech.Service) {
 	t.Helper()
 	closed := make(chan struct{})
@@ -86,9 +85,8 @@ func closeService(t *testing.T, svc *speech.Service) {
 	}
 }
 
-// bearer returns a ticket as the session's start hands it back, for the
-// session the path names, which may not exist, and for the user c names, who
-// may not be the session's own.
+// bearer returns a ticket for the session the path names, which may not
+// exist, and for the user c names, who may not be the session's own.
 func (f fixture) bearer(t *testing.T, c access.Caller, path string) string {
 	t.Helper()
 	c.Session = uuid.MustParse(strings.Split(strings.TrimPrefix(path, "/v1/sessions/"), "/")[0])

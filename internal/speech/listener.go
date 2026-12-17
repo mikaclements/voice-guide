@@ -32,8 +32,7 @@ const (
 	// noticedWait: the user has stayed quiet for the maximum wait.
 	noticedWait noticing = "waited"
 	// noticedHeld: frames judged speech in one utterance with no pause add up
-	// to the interrupt speech, enough to cut in should the agent's reply be
-	// reaching the user; whether it does is the turn's to say.
+	// to the interrupt speech; whether that cuts in is the turn's to say.
 	noticedHeld noticing = "held"
 )
 
@@ -54,9 +53,7 @@ const recentAudio = 8 * ListenRate
 // listener notices, in one connection's audio, the user starting to speak,
 // pausing, staying quiet for the maximum wait, and speaking long enough to
 // cut in. Every length is counted in the audio itself, frame by frame, so
-// what is noticed doesn't depend on when the audio arrived; each event is
-// timed by the clock. It keeps the latest audio for what comes after: the
-// audio from just before speech began, and the end-of-turn check.
+// what is noticed doesn't depend on when the audio arrived.
 type listener struct {
 	detector Detector
 	settings Listening
@@ -80,10 +77,8 @@ func newListener(d Detector, s Listening, c clock) *listener {
 }
 
 // hear takes the next stretch of the user's audio and returns what it
-// noticed, judging every whole frame the audio so far makes. Audio that never
-// came is silence: nothing of the user was heard in it. Whole frames of it
-// are judged so without the detector, so missing audio costs next to
-// nothing, however much a browser claims went missing.
+// noticed. Audio that never came is silence; whole frames of it are judged so
+// without the detector, however much a browser claims went missing.
 func (l *listener) hear(a UserAudio) []event {
 	var events []event
 	missing := a.Missing
