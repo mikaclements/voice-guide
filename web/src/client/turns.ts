@@ -16,15 +16,12 @@ export type TurnEnd = {
 
 // How a reply's audio ended: played to the end, or failed part way in text-to-speech; heard is set
 // when the user interrupted it, to the reply's text as far as they heard it. For a turn the user
-// spoke, firstAudioMs is how long after their speech ended voice sent the reply's first audio, and
-// talkedOn says they spoke on before any of it sounded: voice took the turn back, and takes it
-// again with all their words once they finish.
+// spoke, talkedOn says voice took it back, to take it again with all their words.
 export type Spoken = { failed: boolean; heard?: string; firstAudioMs?: number; talkedOn?: boolean };
 
 // Takes the user's words and streams the reply's text back, or, with opening set and no words, asks
-// for the agent's opening. One implementation per transport: HTTP, and the audio connection's data
-// channel while audio is on. interrupts says what a turn sent while another is answered does:
-// interrupts it, or is refused as busy (HTTP, and a voice that doesn't take interrupts).
+// for the agent's opening. interrupts says whether a turn sent while another is answered interrupts
+// it, or is refused as busy.
 export interface Turns {
   readonly interrupts: boolean;
   take(

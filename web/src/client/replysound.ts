@@ -3,8 +3,7 @@
 // playback at the press, so they show how fast voice stopped.
 
 // Silence this long ends a reply's sound: longer than the pauses inside a reply, shorter than the
-// second or more before the next reply can sound. A round guess, until pauses in real replies are
-// measured.
+// second or more before the next reply can sound; a round guess.
 export const quietMs = 500;
 
 export class ReplySoundClock {

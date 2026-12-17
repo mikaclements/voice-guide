@@ -21,9 +21,8 @@ export const microphoneRefused =
 export const reconnectEveryMs = 2000;
 export const reconnectTries = 15;
 
-// What the page does once voice ends its audio connection, saying why: voice ends it with "ended"
-// only once the session is over, and with "expired" once its ticket has run out, which no request
-// can use again; a stop or a drop is reconnected; anything else goes on in text.
+// What the page does once voice ends its audio connection: "ended" and "expired" mean the session is
+// over for the page; a stop or a drop is reconnected; anything else goes on in text.
 export function afterClosing(why: Closing): "over" | "reconnect" | "text" {
   if (why === "ended" || why === "expired") return "over";
   return why === "stopping" || why === "dropped" ? "reconnect" : "text";
@@ -67,9 +66,8 @@ export function afterAudioFailure(err: unknown, tries: number): "over" | "retry"
   return tries > 0 ? "retry" : "text";
 }
 
-// The page found out its session is over, for why. alreadyOver says whether it knew before. If the
-// ticket ran out and the page did not know, End goes once with that ticket; a second report finds
-// the session already over and sends nothing more. Then markOver shows the session over.
+// The page found out its session is over, for why; alreadyOver says whether it knew before. If the
+// ticket ran out unknown, End goes once with that ticket; then markOver shows the session over.
 export function reactToOver(
   alreadyOver: boolean,
   why: Over,
@@ -80,9 +78,8 @@ export function reactToOver(
   markOver(why);
 }
 
-// Ends the session: the audio closes first, so a reply still playing is cut where the user stopped
-// hearing it, as an interrupt is, then voice ends the session, then the page shows it over. A failed
-// end leaves the session live, in text, for End to be pressed again.
+// Ends the session: the audio closes first, so a playing reply is cut where the user stopped hearing
+// it, then voice ends it, then the page shows it over. A failed end leaves the session live.
 export async function endSession(
   closeAudio: () => Promise<void>,
   end: () => Promise<Session>,

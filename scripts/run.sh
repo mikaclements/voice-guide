@@ -41,8 +41,7 @@ export VOICE_MODEL_URL="${VOICE_MODEL_URL:-http://$model_host:$MODEL_PORT}"
 require_free_port "$MODEL_PORT" "set MODEL_PORT"
 
 # Stops what this script started: native Kokoro, the model service and the page. Waits for each too,
-# so their ports are free once this script ends. Each step may fail, as on a process that already
-# exited, without changing how the script exits.
+# so their ports are free once this script ends.
 kokoro="" model="" watcher="" web="" note=""
 stop_children() {
   local p
@@ -60,8 +59,7 @@ if [ "${VOICE_TTS:-kokoro}" = kokoro ]; then
     ;;
   mlx)
     port="${KOKORO_MLX_PORT:-8882}"
-    # Refused before anything slow starts, Docker included; the script repeats the checks for people
-    # running it alone. Checked here, not only in the script, which runs in the background and would
+    # Checked here too, before anything slow starts: kokoro-mlx.sh runs in the background and would
     # report late.
     require_mlx_host \
       "KOKORO=mlx needs macOS on Apple silicon; leave KOKORO unset (remove it from .env) to use Docker" \
@@ -89,9 +87,8 @@ fi
 scripts/migrate.sh
 scripts/lib/seed.sh
 if [ -n "$kokoro" ]; then
-  # Up to 20 minutes, a round guess: the first start installs about 0.6 GB of packages and downloads
-  # 0.3 GB of model before it loads the model. It ends sooner when the script exits. Waited for
-  # before publishing, which checks the agents' voices against it.
+  # Up to 20 minutes, a round guess for the first start's downloads; waited for before publishing,
+  # which checks the agents' voices against it.
   if ! wait_http -f -p "$kokoro" -n 6000 -i 0.2 "$kokoro_url/health"; then
     echo "native Kokoro didn't start; its message is above" >&2
     exit 1

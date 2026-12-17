@@ -1,6 +1,5 @@
 // The product's calls, served by the page's dev server: it lists the agents and starts sessions
-// with the product key, which never reaches the page. Only this page has them; a product's page
-// has its own server for the same.
+// with the product key, which never reaches the page.
 import { problemFrom, type Session } from "../client/api.ts";
 
 export type Agent = { id: string; name: string; description: string; session_context: string[] };
@@ -57,8 +56,7 @@ export function startSession(
 }
 
 // The options a start sends from the form: a voice or speed left empty is left out, so the agent's
-// own applies, the speed, typed as text, is a number, and continues only when a conversation is
-// picked.
+// own applies; continues only when a conversation is picked.
 export function startOptions(
   voice: string,
   speed: string,
@@ -102,7 +100,6 @@ export async function deleteConversation(
   if (!res.ok) throw await problemFrom(res);
 }
 
-// The voices a session may speak in.
 export async function listVoices(fetcher: typeof fetch = fetch): Promise<string[]> {
   return (await product<{ voices: string[] }>(fetcher, "/product/voices")).voices;
 }

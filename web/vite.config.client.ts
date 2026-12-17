@@ -2,8 +2,7 @@ import { resolve } from "node:path";
 import { defineConfig } from "vite";
 
 // The drop-in client: one module script with no React, which a product's page loads from voice,
-// written where voice serves it from. Built as an app with one script for its entry, not as a
-// library, so it is minified whitespace and all: every product page loads it.
+// written where voice serves it from; built as an app, not a library, so it is minified.
 export default defineConfig({
   publicDir: false,
   build: {

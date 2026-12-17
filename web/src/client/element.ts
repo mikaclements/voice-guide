@@ -1,17 +1,14 @@
-// <voice-guide-session>, the element the drop-in client defines, which a product puts on its own
-// page so its user can talk to an agent. The product's server starts the session with its product
-// key and hands the page the session's ID and ticket, which the page passes to join(); the element
-// never holds a product key and never starts a session. A thin shell: what it does and shows comes
-// from JoinedSession, and this draws it and turns calls and presses into its calls.
+// <voice-guide-session>, the element the drop-in client defines for a product's page: the product's
+// server starts the session and hands the page its ID and ticket for join(); the element never holds
+// a product key. A thin shell that draws what JoinedSession shows.
 import { at } from "./api.ts";
 import type { openAudio, playAgent } from "./audio.ts";
 import { JoinedSession, type Shown } from "./joined.ts";
 import { type ScreenBlock, screenBlocks } from "./screen.ts";
 
-// A plain default a product restyles with the custom properties and parts. The box is drawn inside,
-// on the frame, where the product's own rules can't reach: a page rule matching the host, as a
-// reset of every element's padding and border does, outranks the host's own. The frame inherits
-// nothing from the page, so only what the product sets on purpose reaches inside.
+// A plain default a product restyles with the custom properties and parts. The box is drawn on the
+// frame inside, since a page rule matching the host, as a padding and border reset, outranks the
+// host's own; the frame inherits nothing from the page.
 export const css = `:host { display: block; }
 :host([hidden]), [hidden] { display: none !important; }
 [part~="frame"] { all: initial; display: block; box-sizing: border-box; padding: 1rem;
@@ -33,10 +30,8 @@ button { font: inherit; padding: 0.4rem 1rem; border: 0; cursor: pointer;
   background: var(--voice-guide-accent, #2b5fd9); color: var(--voice-guide-accent-text, #fff); }
 button:disabled { opacity: 0.5; cursor: default; }`;
 
-// How near the end, in pixels, still counts as at the bottom, so a transcript scrolled to the end
-// keeps following though a layout in fractions of a pixel leaves it a little short: a round guess,
-// a few pixels, to be checked by hand on the demo page at 100% and 125% zoom before the element
-// is offered to a product outside this repository.
+// How near the end, in pixels, still counts as at the bottom, as a layout in fractions of a pixel
+// can leave a transcript scrolled to the end a little short: a round guess.
 const bottomSlack = 4;
 
 // Said once a ticket is set where page recorders copy it from; the element takes it only by a call.
@@ -124,8 +119,7 @@ export function define(open?: typeof openAudio, play?: typeof playAgent): void {
     }
 
     // What the product's screen shows, as named text blocks: each one changed goes to the agent with
-    // the user's next turn, spoken or typed, or the agent's opening, and carries over to a session
-    // joined later.
+    // the next turn or the opening, and carries over to a session joined later.
     get screenInput(): ScreenBlock[] {
       return this.#screen.map((b) => ({ ...b }));
     }
@@ -229,7 +223,7 @@ export function define(open?: typeof openAudio, play?: typeof playAgent): void {
         line.append(this.#make("span", "who", l.who === "you" ? "You" : "Agent"), l.text);
         return line;
       });
-      // A rule under the earlier sessions' turns, where this session's own start.
+      // A rule under the earlier sessions' turns, where this session's own turns start.
       const earlier = shown?.lines.findLastIndex((l) => l.earlier) ?? -1;
       if (earlier >= 0) lines.splice(earlier + 1, 0, this.#make("hr", "divider"));
       transcript.replaceChildren(...lines);

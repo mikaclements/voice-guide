@@ -127,17 +127,14 @@ export class Sender {
     this.newId = newId;
   }
 
-  // Keeps the request ID of a spoken turn that may have been taken, whose words went back to the box:
-  // sent again, they repeat it, so voice takes them once. An ID already kept for the same words, a
-  // typed send's, stays.
+  // Keeps the request ID of a spoken turn that may have been taken, whose words went back to the box,
+  // so sent again they repeat it and voice takes them once; an ID kept for the same words stays.
   keep(words: string, requestId: string): void {
     if (!this.kept.has(words)) this.kept.set(words, requestId);
   }
 
-  // Asks for the agent's opening; resolves once it and its audio have ended. Its reply shows once
-  // its first text arrives, so an opening voice doesn't take, as for an agent that waits, after a
-  // reload or once the user has spoken, shows nothing, and goes without a word, as does one that
-  // fails: the agent then waits for the user. sounded, if given, is called at its first sound.
+  // Asks for the agent's opening; resolves once it and its audio have ended. An opening voice doesn't
+  // take, or that fails, shows nothing; sounded, if given, is called at its first sound.
   async open(turns: Turns, sounded?: () => void): Promise<void> {
     const timer = startTimer(this.now);
     const replyId = this.newId();

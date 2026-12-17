@@ -38,8 +38,7 @@ if [ "${KOKORO:-}" = mlx ]; then
   scripts/kokoro-mlx.sh >/dev/null &
   kokoro=$!
   pids+=("$kokoro")
-  # Up to 20 minutes, as scripts/run.sh waits: the first start installs about 0.6 GB of packages
-  # and downloads 0.3 GB of model.
+  # Up to 20 minutes, as scripts/run.sh waits: the first start installs packages and a model.
   wait_http -f -p "$kokoro" -n 6000 -i 0.2 "$VOICE_TTS_URL/health"
 fi
 VOICE_SPEECH_DETECTION=fake VOICE_MODEL="$model" start_voice
@@ -56,8 +55,7 @@ pids+=($!)
 wait "${pids[${#pids[@]} - 1]}" || { tail -20 "$work/voice.log" "$work/page.log" >&2; exit 1; }
 recorded_models "$since"
 # Each turn's start (the words or the opening reaching voice) and the end of each stage, in ms since
-# the epoch, in the order the turns were taken; then how each reply opens, its first 60 characters,
-# enough for its first sentence.
+# the epoch; then each reply's first 60 characters, enough for its first sentence.
 psql -d "$db" -At -F ' ' >"$work/stages.txt" <<'SQL'
 SELECT t.seq, round(extract(epoch FROM t.created_at) * 1000), st.stage,
        round(extract(epoch FROM st.started_at) * 1000) + st.duration_ms

@@ -17,13 +17,11 @@ export interface ReplyRequest {
   conversation: Message[];
   // The new message: the newest screen input of each name, then the user's words.
   newWords: string;
-  // The new message as later requests' conversations will hold it, its screen input as markers
-  // where it changed; left out when it is the same as newWords. A provider that keeps the
-  // conversation between replies records this, so it matches the next request.
+  // The new message as later requests' conversations will hold it, its screen input as markers;
+  // left out when the same as newWords. A provider that keeps the conversation records this.
   newWordsSaved?: string;
-  // The new message with only the screen input this turn carried, what changed since the turn
-  // before; left out when it is the same as newWords. A provider that keeps the conversation sends
-  // this to what it kept, which already holds every earlier block, rather than repeating them.
+  // The new message with only the screen input this turn carried; left out when the same as
+  // newWords. A provider that keeps the conversation sends this to what it kept.
   newWordsOwn?: string;
   // The JSON schema the reply answers in, for an ask wanting data rather than words, such as a
   // summary with data; left out, the reply is plain text.
@@ -72,8 +70,7 @@ export class ProviderError extends Error {
 export interface Provider {
   name: string;
   reply(request: ReplyRequest, signal: AbortSignal): AsyncIterable<ProviderEvent>;
-  // Stops whatever the provider keeps between replies, settling once it has; called once, at
-  // shutdown.
+  // Stops what the provider keeps between replies, settling once it has; called once, at shutdown.
   close?(): Promise<void>;
 }
 

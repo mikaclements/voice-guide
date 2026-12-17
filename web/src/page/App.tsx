@@ -47,9 +47,8 @@ export function Tabs({ tab }: { tab: Tab }) {
 }
 
 // voice-guide's own page: it lists the agents and has its dev server start a session, as a
-// product's server would, then holds the session as the drop-in element does, with JoinedSession,
-// and draws what that shows. Both tabs stay mounted, so a session and the agent form outlive a
-// switch between them.
+// product's server would, then holds the session as the drop-in element does, with JoinedSession.
+// Both tabs stay mounted, so a session and the agent form outlive a switch between them.
 export function App() {
   const tab = useTab();
   const [agents, setAgents] = useState<Agent[]>([]);
@@ -84,9 +83,8 @@ export function App() {
       .finally(() => setListing(false));
   }, []);
   useEffect(loadAgents, [loadAgents]);
-  // The display stays on from the session's first show, and each change it shows after keeps it on
-  // longer, until it is over; one ended idle, which the page hears of only at its next turn, goes
-  // quiet, and the display is let go of after a while.
+  // The display stays on from the session's first show, each later change keeping it on longer,
+  // until it is over; one ended idle goes quiet, and the display is let go of after a while.
   useEffect(() => {
     if (!shown || shown.over) return;
     awake.current ??= new StayAwake(navigator, document, setWakeNote);
@@ -177,7 +175,6 @@ export function App() {
   );
 }
 
-// What the page says beneath a reply.
 function beneath(m: ReplyMeta): string {
   return [
     // What answered, so a fake model's fixed reply isn't taken for a broken agent.
@@ -194,10 +191,8 @@ function beneath(m: ReplyMeta): string {
     .join(" · ");
 }
 
-// What the page draws, and the presses it hands on.
 type SessionViewProps = {
   agents: Agent[];
-  // Whether the agents are being listed.
   listing: boolean;
   session?: Session;
   shown?: Shown;
@@ -228,9 +223,7 @@ export function statusOf(s: Shown): { text: string; tone: Tone } | undefined {
 }
 
 // The conversation's panel: its head names the agent and holds the session's state and controls,
-// notes beneath it, the transcript scrolling between, kept at its newest line, and at its foot the
-// box to type in, or once the session is over, why, with Start again. With no session yet, it says
-// how to start one.
+// then notes, the transcript kept at its newest line, and at its foot the box to type in.
 export function SessionView(props: SessionViewProps) {
   const { agents, listing, session, shown, words, starting, error, wakeNote, continuing, on } =
     props;

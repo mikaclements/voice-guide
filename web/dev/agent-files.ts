@@ -47,12 +47,8 @@ type Settings = {
   persona: string;
 };
 
-// The routes behind the page's Agents tab, mounted at /product beside the product's own: the files
-// in both folders with their published versions, an agent's newest version as voice holds it, the
-// form written to its file and published, a file published as it is on disk, and an agent deleted,
-// its local file moved aside. call reaches voice
-// with the product key, which these routes never see. Answers true when the request was one of these
-// routes.
+// The routes behind the page's Agents tab, mounted at /product. call reaches voice with the
+// product key, which these routes never see. Answers true when the request was one of them.
 export function agentFileRoutes(folders: AgentFolders, call: Voice, hosts: readonly string[]) {
   return async (req: Incoming, to: Reply): Promise<boolean> => {
     const url = new URL(req.url ?? "/", "http://product");
@@ -101,8 +97,7 @@ export const hostRefused =
 const hostName = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\d{1,5})?$/;
 
 // The names WEB_ALLOWED_HOSTS lists, comma-separated, in lower case. A scheme, a path, a wildcard or
-// a leading dot is refused rather than read loosely: each would let in more names than meant, or
-// none, and the dev server holds the product key.
+// a leading dot is refused: each would let in more names than meant, or none.
 export function parseHosts(list: string): string[] {
   const names = list
     .split(",")
@@ -128,11 +123,8 @@ export function fromAnotherHost(req: Incoming, hosts: readonly string[]): boolea
 
 // Whether a request that acts, rather than reads, must be refused, and how: every such route of the
 // dev server takes this one rule. A browser sends a JSON body to another origin only after a
-// preflight, which this server never answers, and names where a request came from; the Host is one
-// of the names this server answers to, so the page's own origin is that Host, over http at this
-// machine's own names and over https behind the proxy. A page on
-// another site, or on another port of this machine, then can't act with the product key through the
-// developer's browser.
+// preflight, which this server never answers, and names where a request came from, so a page on
+// another site or port can't act with the product key through the developer's browser.
 export function fromElsewhere(
   req: Incoming,
   hosts: readonly string[],
@@ -264,11 +256,8 @@ const put = (call: Voice, id: string, file: Uint8Array) =>
   });
 
 // Writes the form's settings to the agent file holding its id, or to a new one named from the
-// agent's name, then publishes that file, so the file on disk stays the record of every agent the
-// page made or changed. The page never names the file. A shipped file is never written, and an id
-// two files hold is refused, as a publish of either would replace the other's agent. The form
-// carries when the file was modified as the page's list read it: a file changed since, in an
-// editor say, is refused, so those edits aren't overwritten unseen.
+// agent's name, then publishes that file; the page never names the file. A shipped file is never
+// written, an id two files hold is refused, and so is a file modified since the page's list read it.
 async function write(
   folders: AgentFolders,
   asked: Record<string, unknown>,
@@ -327,10 +316,8 @@ async function write(
 
 // Deletes the agent in voice, then moves its local file, when it has one, into the local folder's
 // deleted/, which the list never reads, so the next publish of the folder doesn't bring it back.
-// Voice is asked first, so a refused delete leaves the file where it was. A shipped file is never
-// moved, as the page never edits a tracked file, and the shipped folder is published at every start,
-// so its agent is refused whether or not the page named its file. The path is the file the page's
-// list showed for the agent; another, or none where a file holds the id, means the list is stale.
+// A shipped agent is refused. The path is the file the page's list showed for the agent; another,
+// or none where a file holds the id, means the list is stale.
 async function remove(
   folders: AgentFolders,
   asked: Record<string, unknown>,
@@ -407,8 +394,7 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 const textOrNull = (v: unknown) => v === null || isText(v);
 
 // The settings in a form the page sent, every one present and in its shape, or undefined. Only what
-// the file can't hold is checked here; voice checks the rest when it reads the file, and its problem
-// is shown as it is.
+// the file can't hold is checked here; voice checks the rest when it reads the file.
 function settingsOf(a: Record<string, unknown>): Settings | undefined {
   const s = a.summary;
   const summary =

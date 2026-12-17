@@ -1,13 +1,10 @@
 // What the product's screen shows, as named text blocks for the agent. A block voice hasn't saved
-// with a turn as it is now is pending: with audio up, each change goes at once on the data channel,
-// held by voice for the next turn there, and again on the next connection until a turn takes it;
-// over HTTP, a typed turn carries the pending blocks itself.
+// with a turn as it is now is pending: it goes on the data channel, or with a typed turn over HTTP.
 
 export type ScreenBlock = { name: string; content: string };
 
 // The most that may wait in the data channel's buffer for a screen change to go: 64 KiB, a round
-// guess, well under a second of sending on a slow uplink, so a turn queued behind changes waits
-// little, far under the 16 MiB a browser holds; checked once a large board drives the element.
+// guess, so a turn queued behind changes waits little.
 export const screenSendBelow = 64 * 1024;
 
 // The blocks a page hands the element, copied, or a TypeError for a list voice could never take.

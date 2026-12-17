@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
 # Adds the one workspace and the development product key in .env, if they aren't there yet; of the
-# key, only its SHA-256 and first characters, as voice-guide keeps every key. The placeholder user
-# isn't seeded: the first session a product starts for their reference adds them, and what a product
-# knows about them (their resume) is sent as session context by .claude/skills/drive-session/start-session.sh and the
-# web page's dev server, the way a product would. scripts/run.sh runs this, and the check scripts
-# run it on their own databases.
+# key, only its SHA-256 and first characters, as voice-guide keeps every key. scripts/run.sh runs
+# this, and the check scripts run it on their own databases.
 #   scripts/lib/seed.sh              the database the compose service runs, voice
 #   SEED_DB=name scripts/lib/seed.sh another database of it
 set -euo pipefail

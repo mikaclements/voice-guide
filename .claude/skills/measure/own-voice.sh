@@ -28,10 +28,7 @@ psql() { docker compose exec -T postgres psql -q -v ON_ERROR_STOP=1 -U voice "$@
 
 # Makes the database fresh, migrates, seeds and publishes it, builds voice into $work and starts
 # the model service. The compose database must be running. Publishes a copy of agents/ without any
-# file's model: line, so the model each script measures (VOICE_MODEL) answers for every agent;
-# left in, an agent's own model would answer whatever the script asked for. Removing the line,
-# rather than setting it to the measured model, keeps one publish serving every model a script
-# compares, since it restarts voice with another VOICE_MODEL and does not publish again.
+# file's model: line, so the model each script measures (VOICE_MODEL) answers for every agent.
 own_voice_setup() {
   work=$(mktemp -d)
   pids=()
@@ -67,9 +64,8 @@ start_voice() {
   wait_http "http://$VOICE_ADDR/v1/agents" || true
 }
 
-# Prints the model each reply since a time was recorded as served by, from the turns' stages, so a
-# run's label can be checked against what answered: recorded_models "$since" "$label".
-# $since is a UTC time taken before the run, from `date -u +%Y-%m-%dT%H:%M:%SZ`.
+# Prints the model each reply since a time was recorded as served by, so a run's label can be
+# checked against what answered: recorded_models "$since", a UTC time from `date -u +%Y-%m-%dT%H:%M:%SZ`.
 recorded_models() {
   echo "  recorded model: $(echo "SELECT coalesce(string_agg(DISTINCT implementation, ', '), 'none recorded') FROM turn_stages WHERE stage = 'model_reply' AND started_at >= :'since'" | psql -d "$db" -At -v since="$1")"
 }

@@ -1,6 +1,5 @@
 // Turns the user speaks: their words show as their message while voice hears them; once voice takes
-// the turn, its reply follows as a typed turn's does, with how long after they finished speaking its
-// first sound went out.
+// the turn, its reply follows as a typed turn's does.
 
 import type { Follow } from "./audio.ts";
 import type { ReplySoundClock } from "./replysound.ts";

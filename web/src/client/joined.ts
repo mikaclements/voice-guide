@@ -1,8 +1,5 @@
 // One session the drop-in client holds on a product's page, joined with the session ID and ticket
-// the product's server handed over: its audio connection, opened at once and reconnected with the
-// same ticket, its transcript, typed turns, End, and the states it ends in. The page's own modules
-// do the work; this wires them with no framework, so the script a product loads carries no React,
-// and the element itself, as voice-guide's own page, only draws what this shows.
+// the product's server handed over; no framework, so the script a product loads carries no React.
 import { endSession as endOnVoice, type HeardTurn, ProblemError, readConversation } from "./api.ts";
 import { type Audio, type Closing, openAudio, type Playback, playAgent } from "./audio.ts";
 import {
@@ -28,9 +25,8 @@ import { httpTurns, type Turns } from "./turns.ts";
 // microphone nor the random IDs every request carries.
 export const insecureMessage = "voice-guide needs this page served over https";
 
-// How long, from the audio connection opening, the microphone stays held for a session that never
-// gets ready, as when its greeting's first sound never arrives, and the page waits for it: a round
-// guess, room for a slow first model call before the greeting sounds (over 4 s seen).
+// How long the microphone stays held for a session that never gets ready: a round guess, room for a
+// slow first model call before the greeting sounds.
 const holdMs = 30_000;
 
 type State = {
@@ -52,10 +48,7 @@ type State = {
   over?: Over;
 };
 
-// What is known of a reply beyond its words, each part once known: the model that answered, how
-// long the user waited in milliseconds, from a typed turn's press to its first text and sound, from
-// the end of their speech to a spoken turn's first sound, and from the press that cut a reply short
-// to its sound stopping; and whether it was lost or its audio stopped.
+// What is known of a reply beyond its words, each part once known; waits are in milliseconds.
 export type ReplyMeta = Pick<
   Reply,
   "model" | "firstTextMs" | "firstSoundMs" | "finishedToSoundMs" | "stoppedMs"
@@ -75,10 +68,8 @@ function replyMeta(m: Message): ReplyMeta | undefined {
   return known.length ? (Object.fromEntries(known) as ReplyMeta) : undefined;
 }
 
-// What a session shows: the transcript's lines, each by its message's ID, a reply's with what is
-// known of it beyond its words, the notes, the microphone's state and the mute button's label (""
-// with no microphone), whether the agent waits for a press to be heard, what a session over says,
-// and whether a send or End can go now.
+// What a session shows; mute is the mute button's label ("" with no microphone), blocked says the
+// agent waits for a press to be heard, and locked that a send or End can't go now.
 export type Shown = {
   lines: Line[];
   notes: string[];
@@ -150,9 +141,8 @@ export function view(s: State, interrupts: boolean): Shown {
   };
 }
 
-// What a session is handed when joined, and tells back: what to show, the words of a
-// send that wasn't taken, and, once, that the session is over, refused coming first with what made
-// it unusable; and why voice refused a block of the screen, which the session goes on without.
+// What a session is handed when joined, and tells back; refused comes once, before ended, with what
+// made the session unusable, and a refused screen block leaves the session going on without it.
 type Joining = {
   session: string;
   ticket: string;
@@ -196,7 +186,6 @@ export class JoinedSession {
   private reconnect: ReturnType<typeof setTimeout> | undefined;
   // The cap on the microphone's hold while the session gets ready, while it lasts.
   private holdCap: ReturnType<typeof setTimeout> | undefined;
-  // Whether the page was told the session is ready; it is told once.
   private readied = false;
   // The cap on waiting for voice's ready on a connection that holds nothing, while it lasts.
   private readyCap: ReturnType<typeof setTimeout> | undefined;
@@ -278,15 +267,12 @@ export class JoinedSession {
     this.silence();
   }
 
-  // The microphone sends silence while the user muted it or the session gets ready.
   private silence(): void {
     this.audio?.connection.microphone.mute(this.state.muted || this.state.gettingReady);
   }
 
-  // Holds the microphone muted until the session is ready: the greeting's first sound, or the
-  // opening ending without one once voice says the session is ready. Speech into
-  // the silence before a greeting, while the model starts, would interrupt it at its first packet,
-  // and the user would never hear it; once it sounds, the user cuts in as on any reply.
+  // Holds the microphone muted until the session is ready: speech before the greeting sounds would
+  // interrupt it at its first packet, and the user would never hear it.
   private hold(): void {
     const cap = setTimeout(() => this.release(cap), holdMs);
     this.holdCap = cap;
@@ -331,9 +317,8 @@ export class JoinedSession {
     this.audio?.playback?.play?.();
   }
 
-  // Ends the session: the audio closes first, so a reply still playing is cut where the user stopped
-  // hearing it, then voice ends it. A failed End leaves it live, in text, to press again, and
-  // rejects; an End already under way is the one answered.
+  // Ends the session, closing the audio first so a playing reply is cut where the user stopped hearing
+  // it. A failed End leaves it live, in text, and rejects; an End under way is the one answered.
   end(): Promise<void> {
     if (this.left || this.state.over) return Promise.resolve();
     this.ending ??= this.runEnd().finally(() => {
@@ -364,10 +349,8 @@ export class JoinedSession {
     }
   }
 
-  // Lets the session go without ending it, as when the element leaves the page or is given another
-  // session, or the user starts another on voice-guide's own page: the audio closes, a typed turn
-  // and a reconnect under way are called off, and nothing heard afterwards is shown or told. The
-  // session ends when the product's server ends it, or after it sits idle.
+  // Lets the session go without ending it: a typed turn and a reconnect under way are called off, and
+  // nothing heard afterwards is shown. The product's server ends the session, or it ends idle.
   leave(): void {
     this.left = true;
     clearTimeout(this.reconnect);
@@ -380,9 +363,8 @@ export class JoinedSession {
     return httpTurns(this.deps.session, this.deps.ticket, this.calledOff(), this.screen);
   }
 
-  // A turn in flight when the page reloaded is in neither the read nor this page's live stream, which
-  // the old page held; a live turn numbered past the one after the read's last shows the gap, and
-  // the conversation is read again, once for each such turn, to fill it.
+  // After a reload, a turn that was in flight shows in neither the read nor the live stream. A live
+  // turn numbered beyond the read's last one plus one reveals the gap, so the conversation is read again.
   private fillGap(): void {
     const live = this.state.messages.flatMap((m) => (m.seq === undefined ? [] : [m.seq]));
     if (!this.readDone || !live.length) return;
@@ -399,9 +381,8 @@ export class JoinedSession {
     return (path, init) => this.deps.fetcher(path, { ...init, signal });
   }
 
-  // Reads the conversation so far, so a continued conversation, and the session itself after a
-  // reload, show the turns before the page joined. A read that fails costs only those: the session
-  // goes on showing what arrives live.
+  // Reads the conversation so far, so the turns before the page joined show; a read that fails costs
+  // only those.
   private async readSoFar(): Promise<void> {
     try {
       const sessions = await readConversation(
@@ -548,11 +529,8 @@ export class JoinedSession {
     // The page must take its own loading screen down for the user to press to hear, and can type
     // meanwhile; the microphone stays held until the greeting sounds.
     if (blocked && this.holdCap !== undefined) this.becameReady();
-    // The agent's opening, once the browser plays it, at once or from the user's press: a greeting
-    // sent while it refused would be lost to the user, yet saved as heard. Again on each
-    // connection, as after a drop: voice takes only the first, and refuses the rest. The greeting's
-    // first sound ends the hold; an opening ending without one, as for an agent that waits, ends it
-    // once voice says the session is ready.
+    // The agent's opening, once the browser plays it: a greeting sent while it refused would be lost
+    // to the user, yet saved as heard. Asked on each connection; voice takes only the first.
     if (blocked || opened.asked) return;
     opened.asked = true;
     const cap = this.holdCap;
