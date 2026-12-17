@@ -233,7 +233,7 @@ export function renderResults(
   memory: string[] = [],
 ): string {
   const head = [
-    "# Model tests",
+    "# Performance test",
     "",
     `- Started: ${meta.started}`,
     `- Hardware: ${meta.hardware}`,
