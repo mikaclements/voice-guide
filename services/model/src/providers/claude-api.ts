@@ -7,6 +7,7 @@ import {
   ProviderError,
   type ReplyRequest,
 } from "../api.ts";
+import { type EffortOverride, type ReplySettings, replySettings } from "../models.ts";
 import {
   BACKGROUND_MAX_TOKENS,
   DEFAULT_BACKGROUND_REPLY_TIMEOUT_MS,
@@ -24,15 +25,9 @@ export type StreamFn = (
   options: { signal: AbortSignal; timeout: number },
 ) => ReplyStream;
 
-// Thinking before the first word adds seconds to every spoken reply, and each model turns it off
-// its own way: Sonnet 5.5 refuses "disabled" and answers without thinking under "between_tools". A
-// live reply on a model missing here is refused rather than left thinking; an ask outside any
-// session, which nobody waits for, thinks as its model does by default, Opus 5.5 say, which can't
-// turn thinking off.
-const thinkingOff: Record<string, Anthropic.ThinkingConfigParam> = {
-  "claude-sonnet-5-5": { type: "between_tools" },
-  "claude-haiku-5-5": { type: "disabled" },
-};
+// Room for the thinking of a live reply whose model can't turn it off: at the pace these models
+// write, 4,000 tokens take longer than a live reply's 15 s deadline, which ends the reply first.
+const THINKING_ROOM = 4_000;
 
 // The API takes the user's message first; a conversation the agent starts opens with this line,
 // fixed, so it is the same bytes every turn and the cache still holds.
@@ -46,6 +41,8 @@ interface ClaudeApiSettings {
   timeoutMs?: number;
   // The deadline of an ask outside any session, which the SDK then gives up at instead.
   backgroundTimeoutMs?: number;
+  // Replaces the effort each model's row sets, on live replies.
+  effort?: EffortOverride;
   // Receives a record for a reply the model refused; never what was said.
   log?: (record: Record<string, unknown>) => void;
 }
@@ -70,12 +67,7 @@ export function claudeApiProvider(settings: ClaudeApiSettings, stream?: StreamFn
         throw new ProviderError("bad_request", "claude-api: no new words", {
           reason: "the new words are blank",
         });
-      const thinking = thinkingOff[request.model];
-      if (!thinking && request.sessionId !== undefined)
-        throw new ProviderError("bad_request", "claude-api: no rule turns thinking off", {
-          reason: `no rule turns thinking off for this model; known: ${Object.keys(thinkingOff).join(", ")}`,
-        });
-      const params = paramsFor(request, maxTokens, thinking);
+      const params = paramsFor(request, maxTokens, replySettings(request, settings.effort));
       let message: Anthropic.Message;
       try {
         const timeout = request.sessionId === undefined ? backgroundTimeoutMs : timeoutMs;
@@ -142,11 +134,11 @@ function sdkStream(apiKey: string, timeoutMs: number): StreamFn {
 // cache; then the new message, after the cache point, since the newest screen input in it changes
 // from turn to turn. At most four cache points, the most the API takes. An ask outside any session is asked once, so caching its
 // conversation would only pay to write it. An ask with a
-// schema answers in JSON the API holds to the schema, at the model's own effort (see heldTo).
+// schema answers in JSON the API holds to the schema (see heldTo).
 function paramsFor(
   r: ReplyRequest,
   maxTokens: number,
-  thinking: Anthropic.ThinkingConfigParam | undefined,
+  { thinkingOff, effort }: ReplySettings,
 ): Anthropic.MessageStreamParams {
   const last = r.stableLayers.length - 1;
   const system = r.stableLayers.flatMap((text, i): Anthropic.TextBlockParam[] =>
@@ -157,14 +149,18 @@ function paramsFor(
   return {
     model: r.model,
     // Thinking left on counts against the limit, and a schema's answer carries the author's data, so
-    // either gets room enough to leave the text whole.
-    max_tokens: thinking && !r.schema ? maxTokens : BACKGROUND_MAX_TOKENS,
+    // either gets room enough to leave the text whole; a live reply that thinks keeps its cap, with
+    // room for the thinking on top.
+    max_tokens:
+      thinkingOff && !r.schema
+        ? maxTokens
+        : r.sessionId !== undefined && !r.schema
+          ? maxTokens + THINKING_ROOM
+          : BACKGROUND_MAX_TOKENS,
     ...(system.length > 0 && { system }),
     messages: messagesFor(r.conversation, r.newWords, r.sessionId !== undefined),
-    ...(thinking && { thinking }),
-    // A spoken reply is short and plain; the least effort reaches its first word soonest.
-    // An ask with a schema is a summary nobody waits for, so it keeps the model's own effort.
-    output_config: r.schema ? heldTo(r.schema) : { effort: "low" },
+    ...(thinkingOff && { thinking: { type: thinkingOff } }),
+    ...(r.schema ? { output_config: heldTo(r.schema) } : effort && { output_config: { effort } }),
   };
 }
 

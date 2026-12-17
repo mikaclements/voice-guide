@@ -17,6 +17,7 @@ import {
   type ReplyRequest,
   type Usage,
 } from "../api.ts";
+import { type EffortOverride, type ReplySettings, replySettings } from "../models.ts";
 import {
   DEFAULT_BACKGROUND_REPLY_TIMEOUT_MS,
   DEFAULT_MAX_SESSION_PROCESSES,
@@ -52,6 +53,8 @@ export function claudeSubscriptionProvider(
     backgroundApiTimeoutMs?: number;
     maxSessionProcesses?: number;
     sessionProcessIdleMs?: number;
+    // Replaces the effort each model's row sets, on live replies.
+    effort?: EffortOverride;
   } = {},
 ): Provider {
   const {
@@ -59,6 +62,7 @@ export function claudeSubscriptionProvider(
     backgroundApiTimeoutMs = DEFAULT_BACKGROUND_REPLY_TIMEOUT_MS,
     maxSessionProcesses = DEFAULT_MAX_SESSION_PROCESSES,
     sessionProcessIdleMs = DEFAULT_SESSION_PROCESS_IDLE_MS,
+    effort,
   } = limits;
   // Claude Code reads instructions, settings and memory from where it runs; an empty folder
   // keeps everything the agent didn't declare away from the model. Made at the first start, so a
@@ -72,15 +76,15 @@ export function claudeSubscriptionProvider(
   // after them. Once the provider is closed, nothing starts.
   const live = new Set<SessionProcess>();
   let closed = false;
-  const start = (request: ReplyRequest) => {
+  const start = (request: ReplyRequest, asked: ReplySettings) => {
     if (closed) throw new ProviderError("unavailable", "agent SDK: the provider is closed");
     cwd ??= mkdtempSync(join(tmpdir(), "voice-guide-model-"));
     const started = new SessionProcess(query, request, {
       model: request.model,
       systemPrompt: systemPromptFor(request.stableLayers),
       tools: [],
-      // Thinking before the first word adds seconds to every spoken reply.
-      thinking: { type: "disabled" },
+      ...(asked.thinkingOff === "disabled" && { thinking: { type: "disabled" } }),
+      ...(asked.effort && { effort: asked.effort }),
       includePartialMessages: true,
       maxTurns,
       cwd,
@@ -98,7 +102,10 @@ export function claudeSubscriptionProvider(
       persistSession: false,
       // Claude Code holds the answer to the schema and retries an answer that misses it.
       ...(request.schema && { outputFormat: { type: "json_schema", schema: request.schema } }),
-      env: childEnv(env, request.sessionId === undefined ? backgroundApiTimeoutMs : apiTimeoutMs),
+      env: {
+        ...childEnv(env, request.sessionId === undefined ? backgroundApiTimeoutMs : apiTimeoutMs),
+        ...(asked.thinkingOff === "between_tools" && betweenTools),
+      },
     });
     live.add(started);
     started.exited.then(() => live.delete(started));
@@ -108,10 +115,11 @@ export function claudeSubscriptionProvider(
   return {
     name: "claude-subscription",
     async *reply(request, signal) {
+      const asked = replySettings(request, effort);
       if (request.sessionId === undefined) {
         // Outside any session: a process of its own, closed once it has answered, so no kept
         // session process is taken, replaced or pushed out.
-        const process = start(request);
+        const process = start(request, asked);
         try {
           const answered = yield* process.turn(request, promptFor(request), signal);
           if (!answered && !signal.aborted) throw ended(process.crash);
@@ -134,7 +142,7 @@ export function claudeSubscriptionProvider(
         }
         if (!process?.unused(request)) {
           process?.close();
-          process = start(request);
+          process = start(request, asked);
         }
         answered = yield* process.turn(request, promptFor(request), signal);
         if (!answered && !signal.aborted) throw ended(process.crash);
@@ -151,7 +159,7 @@ export function claudeSubscriptionProvider(
           // the idle time like any kept process, so it never costs another session its process.
           const deadline = (signal.reason as Error | undefined)?.name === "TimeoutError";
           if (process && signal.aborted && !deadline && !closed && sessionProcesses.hasRoom())
-            sessionProcesses.put(sessionId, start(request));
+            sessionProcesses.put(sessionId, start(request, asked));
         }
       }
     },
@@ -425,6 +433,18 @@ const childEnvNames = [
   "CLAUDE_CONFIG_DIR",
   "CLAUDE_CODE_OAUTH_TOKEN",
 ];
+
+// Claude Code has no setting for thinking only between tools, and asked for "disabled" on a model
+// that refuses it, it thinks instead. So its own thinking is turned off, which also drops the
+// clearing of old thinking that the API refuses without thinking on, and the API's own field goes
+// into every request body. Claude Code's side requests on other models, such as a title, then fail
+// without touching the reply. Measured on Sonnet 5.5: no thinking before the first word this way,
+// where "disabled" and the least effort alone each still thought. An organization whose policy
+// turns Claude Code's experimental settings off has the body ignored, and Sonnet thinks again.
+const betweenTools = {
+  CLAUDE_CODE_DISABLE_THINKING: "1",
+  CLAUDE_CODE_EXTRA_BODY: JSON.stringify({ thinking: { type: "between_tools" } }),
+};
 
 // Claude Code connects the account's claude.ai connectors unless told not to. voice decides when
 // to retry, so Claude Code retries nothing itself and gives up on an API call when the reply's

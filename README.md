@@ -541,7 +541,8 @@ These settings take effect only with `scripts/run.sh`, which passes `.env` on to
 | `MODEL_BACKGROUND_REPLY_TIMEOUT_MS` | 120,000 | The longest an ask outside any session, such as a session's summary, may run, 1,000 to 600,000 |
 | `MODEL_MAX_CONCURRENT_REPLIES` | 4 | Replies in progress at once, 2 to 64; more are refused. Asks outside any session take at most one of them, so live turns keep the rest |
 | `MODEL_MAX_BODY_BYTES` | 4,194,304 | The largest request body in bytes, 1,024 to 16,777,216; a larger one is refused as too large |
-| `MODEL_MAX_TOKENS` | 1,024 | With `MODEL_PROVIDER=claude-api`, the longest reply in tokens, 1 to 8,192 |
+| `MODEL_MAX_TOKENS` | 1,024 | With `MODEL_PROVIDER=claude-api`, the longest reply in tokens, 1 to 8,192; a live reply whose model can't turn thinking off gets 4,000 more for its thinking |
+| `MODEL_EFFORT` | unset | With `MODEL_PROVIDER=claude-api` or `claude-subscription`, the effort every live reply asks for, `low`, `medium` or `high`, or `default` for each model's own, in place of the one each model's row sets (`low` for each); for the model tests |
 | `MODEL_MAX_SESSION_PROCESSES` | 4 | With `MODEL_PROVIDER=claude-subscription`, the session processes kept between turns, 0 to 64; 0 keeps none |
 | `MODEL_SESSION_PROCESS_IDLE_MS` | 300,000 | With `MODEL_PROVIDER=claude-subscription`, how long an unused session process is kept, 1,000 to 3,600,000 |
 | `MODEL_FAKE_FIRST_TEXT_MS` | 800 | With `MODEL_PROVIDER=fake`, the wait before a reply's first text, 0 to 60,000 |
