@@ -63,11 +63,11 @@ func TestTheScreenInputLimitIs40000UnlessSet(t *testing.T) {
 	}
 }
 
-func TestTheCarriedLimitIs20000UnlessSet(t *testing.T) {
+func TestTheCarriedLimitIs250000UnlessSet(t *testing.T) {
 	unset, _ := loadConfig(env(nil))
 	set, err := loadConfig(env(map[string]string{"VOICE_CARRIED_MAX_CHARS": "900"}))
-	if unset.settings.CarriedChars != 20000 || err != nil || set.settings.CarriedChars != 900 {
-		t.Errorf("limit = %d unset, %d set (%v); want 20000, then 900", unset.settings.CarriedChars, set.settings.CarriedChars, err)
+	if unset.settings.CarriedChars != 250000 || err != nil || set.settings.CarriedChars != 900 {
+		t.Errorf("limit = %d unset, %d set (%v); want 250000, then 900", unset.settings.CarriedChars, set.settings.CarriedChars, err)
 	}
 }
 
