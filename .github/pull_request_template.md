@@ -10,7 +10,7 @@ Then one bullet per change, in plain words: what happens now, then **Why:** and 
 - **Caller hangs up mid-reply:** the turn is saved `lost` with the text so far. **Why:** the turn was never saved and the session stayed blocked. -->
 
 ## Diagram
-<!-- A small picture of what changes, in a code block, plain ASCII only (-->, x, <=), every box edge lined up: a before and after, or the boxes and tables the change touches, with `*` on what's new and a few example rows. Leave out for docs-only changes. -->
+<!-- A small picture of what changes, in a code block, plain ASCII only (->, x, <=), every box edge lined up: a before and after, or the boxes and tables the change touches, with `*` on what's new and a few example rows. Leave out for docs-only changes. -->
 
 ## Key files
 <!-- Two to four files in reading order, one line each saying what to look at. Name generated code with its source and the command that makes it. -->
