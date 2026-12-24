@@ -4,7 +4,7 @@
 
 # The JavaScript packages from the lockfile, every workspace's: the drop-in client's build and the
 # page take them all.
-FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS packages
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS packages
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY services/model/package.json services/model/
@@ -16,7 +16,7 @@ COPY web web
 RUN npm run build:client --workspace web
 
 # Pure Go, so the binaries need no C library in the image.
-FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS go
+FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS go
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -26,7 +26,7 @@ COPY migrations migrations
 RUN CGO_ENABLED=0 go build -trimpath -o /out/ ./cmd/voice ./cmd/migrate ./cmd/publish
 
 # voice, and the setup before it: psql seeds the database as scripts/lib/seed.sh does.
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS voice
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS voice
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates postgresql-client \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
@@ -40,7 +40,7 @@ CMD ["voice"]
 
 # The model service. Claude Code's login lives in the Mac's keychain, which no container reaches, so
 # it answers with the API or the stand-in replies only.
-FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS model
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS model
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY services/model/package.json services/model/
