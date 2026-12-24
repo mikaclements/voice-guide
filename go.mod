@@ -6,12 +6,12 @@ go 1.27.3
 ignore ./node_modules
 
 require (
-	github.com/coder/websocket v1.8.16
+	github.com/coder/websocket v1.8.17
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/pion/ice/v4 v4.4.10
 	github.com/pion/interceptor v0.1.53
-	github.com/pion/opus v0.1.0
+	github.com/pion/opus v0.2.0
 	github.com/pion/rtp v1.10.6
 	github.com/pion/webrtc/v4 v4.2.30
 	github.com/pressly/goose/v3 v3.30.2
